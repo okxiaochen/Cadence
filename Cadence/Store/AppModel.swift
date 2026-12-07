@@ -23,6 +23,25 @@ final class AppModel {
             guard oldValue != query else { return }
             syncViewOptions(from: oldValue)
             restartListObservation()
+            // The badges are counted with the same flag, so they have to be
+            // recounted when it moves. Nothing else in the query reaches them.
+            if oldValue.showsOverdue != query.showsOverdue { startCatalogObservation() }
+        }
+    }
+
+    /// Whether work already late counts as today's.
+    ///
+    /// The flag itself lives on `Preferences`, because the menu bar agenda and
+    /// the status item read it too and three surfaces disagreeing about what
+    /// "today" holds is worse than any of the three answers. Setting it here
+    /// rather than on `Preferences` directly is what keeps `query` — and so the
+    /// list observation and the badges — in step with it.
+    var showsOverdue: Bool {
+        get { query.showsOverdue }
+        set {
+            guard newValue != query.showsOverdue else { return }
+            Preferences.shared.showsOverdue = newValue
+            query.showsOverdue = newValue
         }
     }
 
@@ -152,25 +171,19 @@ final class AppModel {
     private var clockTask: Task<Void, Never>?
     /// The day the agenda window was built for, so it can be rebuilt at midnight.
     var agendaAnchorDay: Date = Calendar.current.startOfDay(for: Date())
-    /// When the companion last mentioned taking a break. In memory rather than
-    /// stored: a cooldown is about not repeating yourself in one sitting, and
-    /// relaunching the app is a different sitting.
-    var lastBreakSuggestedAt: Date?
-    /// Meetings the companion has already asked about. In memory for the same
-    /// reason: it is about not repeating yourself in one sitting.
-    var answeredEventIDs: Set<String> = []
 
     init(database: AppDatabase) {
         self.database = database
         self.calendarSync = CalendarSyncService(store: eventKit.store, database: database)
         eventKit.managedCalendarID = calendarSync.managedCalendarID
         // The list you left the app on keeps how you had it arranged.
+        isApplyingViewOptions = true
+        query.showsOverdue = Preferences.shared.showsOverdue
         if let stored = Preferences.shared.viewOptions(for: query.selection) {
-            isApplyingViewOptions = true
             query.grouping = stored.grouping
             query.sort = stored.sort
-            isApplyingViewOptions = false
         }
+        isApplyingViewOptions = false
         restartListObservation()
         startCatalogObservation()
         restartCalendarObservation()
@@ -214,11 +227,12 @@ final class AppModel {
     }
 
     private func startCatalogObservation() {
+        let showsOverdue = query.showsOverdue
         let observation = ValueObservation.tracking { db in
             Catalog(
                 projects: try CatalogRepository.projects(db),
                 tags: try CatalogRepository.tags(db),
-                smartCounts: try TodoRepository.counts(db),
+                smartCounts: try TodoRepository.counts(db, showsOverdue: showsOverdue),
                 projectCounts: try CatalogRepository.openCountsByProject(db),
                 tagCounts: try CatalogRepository.usageCountsByTag(db)
             )

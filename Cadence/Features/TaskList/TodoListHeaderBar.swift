@@ -40,11 +40,22 @@ struct TodoListHeaderBar: View {
 
                 Divider()
                 Toggle("Show Completed", isOn: $model.query.showsCompleted)
+                // Only on Today, because it is the only list that reaches
+                // backwards. Upcoming without overdue would just be Upcoming,
+                // and a project's list is the whole project whenever it was due.
+                if isTodayList {
+                    Toggle("Show Overdue", isOn: $model.showsOverdue)
+                }
                 Divider()
                 // Each list keeps its own arrangement, so name the one being
                 // changed: picking "Project" here and finding Today untouched
                 // would otherwise read as a bug.
                 Text("Applies to \(listName)")
+                // Overdue is the exception, and saying so is cheaper than
+                // having somebody discover it from the status item.
+                if isTodayList {
+                    Text("Overdue applies to the menu bar too")
+                }
             } label: {
                 Label("Group & Sort", systemImage: "line.3.horizontal.decrease")
             }
@@ -66,8 +77,11 @@ struct TodoListHeaderBar: View {
         if grouping != .none { parts.append("By \(grouping.title.lowercased())") }
         if sort != .manual { parts.append("sorted by \(sort.title.lowercased())") }
         if model.query.showsCompleted { parts.append("with completed") }
+        if isTodayList, !model.showsOverdue { parts.append("today only") }
         return parts.joined(separator: ", ")
     }
+
+    private var isTodayList: Bool { model.query.selection == .smart(.today) }
 
     private var listName: String {
         switch model.query.selection {

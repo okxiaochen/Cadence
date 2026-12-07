@@ -254,6 +254,44 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(titles, ["Blocked today", "Due today", "In progress", "Overdue"])
     }
 
+    /// Putting overdue away leaves *today*, not an empty list: a task carried
+    /// over from last week is gone, but one you dragged onto this morning's
+    /// calendar, or one with a clock on it, is today's work whatever its date.
+    func testTodayWithoutOverdueKeepsWhatBelongsToToday() throws {
+        let lastWeek = calendar.date(byAdding: .day, value: -7, to: now)!
+
+        try insert("Carried over", dueAt: lastWeek)
+        try insert("Due today", dueAt: now)
+        try insert("In progress", status: .doing)
+        let rescheduled = try insert("Late but blocked today", dueAt: lastWeek)
+        try database.writer.write { db in
+            try TodoRepository.insertBlock(db, TimeBlock(
+                taskID: rescheduled.id, startAt: now, endAt: now.addingTimeInterval(1800)
+            ))
+        }
+
+        var query = TodoQuery(selection: .smart(.today))
+        query.showsOverdue = false
+        let titles = try fetch(query).map(\.todo.title).sorted()
+        XCTAssertEqual(titles, ["Due today", "In progress", "Late but blocked today"])
+    }
+
+    /// The badge has to agree with the list it opens.
+    func testTheTodayCountFollowsTheSameFlagAsTheList() throws {
+        try insert("Carried over", dueAt: calendar.date(byAdding: .day, value: -7, to: now)!)
+        try insert("Due today", dueAt: now)
+
+        let counted = { (shows: Bool) in
+            try self.database.writer.read { db in
+                try TodoRepository.counts(
+                    db, now: self.now, calendar: self.calendar, showsOverdue: shows
+                )[.today]
+            }
+        }
+        XCTAssertEqual(try counted(true), 2)
+        XCTAssertEqual(try counted(false), 1)
+    }
+
     func testDeferredTasksAreHiddenFromToday() throws {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: now)!
         try insert("Deferred", dueAt: now, deferAt: tomorrow)

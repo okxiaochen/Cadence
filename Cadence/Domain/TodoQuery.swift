@@ -97,6 +97,21 @@ struct TodoQuery: Hashable {
     var searchText: String = ""
     var showsCompleted: Bool = false
 
+    /// Whether Today also holds work carried over from earlier days.
+    ///
+    /// Only `.smart(.today)` reads it: everywhere else a date is a date, and
+    /// Upcoming looking back would not be Upcoming. Mirrored from
+    /// `Preferences.showsOverdue` by `AppModel` rather than read from there
+    /// directly, because the list observation restarts off a change to this
+    /// struct and nothing else.
+    ///
+    /// Note this is narrower than the menu bar's reading of the same flag,
+    /// which also puts away a block that ran out earlier today. A list of
+    /// today's work that dropped this morning's 10:00 the moment it turned
+    /// 10:30 would be hiding today, which is the one thing the toggle is for
+    /// keeping.
+    var showsOverdue: Bool = true
+
     /// Upcoming is a schedule, so it reads best broken down by day — the same
     /// shape Apple Reminders uses. Picking any grouping explicitly overrides it.
     var resolvedGrouping: TodoGrouping {

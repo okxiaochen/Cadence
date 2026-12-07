@@ -118,15 +118,6 @@ final class PortraitTests: XCTestCase {
         XCTAssertTrue(ScheduledRuns.portraitPrompt.contains("one short line per memory"))
     }
 
-    func testTheOpenerMustNameWhatItKnows() {
-        // Unenforced, a model asked to say something personal produces
-        // flattery, which is indistinguishable from a horoscope.
-        let prompt = PetPrompt.somethingPersonal.prompt
-        XCTAssertTrue(prompt.contains("Name the thing you know"), prompt)
-        XCTAssertTrue(prompt.contains(PetPrompt.silence), prompt)
-        XCTAssertTrue(prompt.contains("search_memories"), prompt)
-    }
-
     // MARK: -
 
     private func read(_ args: [String: Any] = [:]) throws -> [String: Any] {

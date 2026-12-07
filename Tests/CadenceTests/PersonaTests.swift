@@ -52,7 +52,7 @@ final class PersonaTests: XCTestCase {
     /// writing a new voice cannot leave it out.
     func testEveryCharacterCarriesTheRuleThatKeepsItOne() {
         for persona in Persona.builtIns + [Persona(
-            id: "blank", name: "Blank", tagline: "", voice: "You say nothing.", dailyRemarks: 0
+            id: "blank", name: "Blank", tagline: "", voice: "You say nothing."
         )] {
             let section = persona.promptSection
             XCTAssertTrue(section.contains("never what you do"), persona.id)
@@ -95,40 +95,6 @@ final class PersonaTests: XCTestCase {
         XCTAssertEqual(reopened.persona.id, mine.id)
         XCTAssertEqual(reopened.persona.voice, mine.voice)
         XCTAssertEqual(reopened.allPersonas.count, Persona.builtIns.count + 1)
-    }
-
-    // MARK: - How much of it there is in a day
-
-    func testTodaysBudgetIsWhatTheCharacterHasInIt() {
-        let now = Date()
-        XCTAssertEqual(
-            ScheduledPrompts.remainingRemarks(spent: 0, spentOn: nil, now: now, allowance: 3), 3
-        )
-        XCTAssertEqual(
-            ScheduledPrompts.remainingRemarks(spent: 3, spentOn: now, now: now, allowance: 3), 0
-        )
-    }
-
-    /// The failure this guards is the quiet one: a companion that used up
-    /// yesterday's allowance and then never speaks again.
-    func testYesterdaysSpendingIsNotCarriedIntoToday() {
-        let now = Date()
-        let yesterday = now.addingTimeInterval(-26 * 3600)
-        XCTAssertEqual(
-            ScheduledPrompts.remainingRemarks(
-                spent: 9, spentOn: yesterday, now: now, allowance: 3
-            ),
-            3
-        )
-    }
-
-    func testACharacterSetToNeverSaysNothingUnasked() {
-        XCTAssertEqual(
-            ScheduledPrompts.remainingRemarks(
-                spent: 0, spentOn: nil, now: Date(), allowance: 0
-            ),
-            0
-        )
     }
 
     // MARK: -

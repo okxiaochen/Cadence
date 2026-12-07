@@ -11,6 +11,8 @@ struct MenuBarView: View {
 
     /// Lives on `Preferences` rather than in an `@AppStorage` here: the status
     /// item's count reads it too, and it has to redraw the moment it changes.
+    /// Read from there, written through `AppModel` — the Today list is counted
+    /// off the same flag, and only the model can restart the queries behind it.
     private var showsOverdue: Bool { preferences.showsOverdue }
 
     private var now: Date { model.clock }
@@ -74,7 +76,7 @@ struct MenuBarView: View {
     private func sectionHeader(_ section: AgendaSection) -> some View {
         if section.kind == .overdue {
             Button {
-                preferences.showsOverdue.toggle()
+                model.showsOverdue.toggle()
             } label: {
                 HStack(spacing: 4) {
                     Text(section.title)
@@ -93,8 +95,8 @@ struct MenuBarView: View {
             }
             .buttonStyle(.plain)
             .help(showsOverdue
-                  ? "Hide overdue work, and stop counting it in the menu bar"
-                  : "Show overdue work")
+                  ? "Put overdue work away — here, in Today, and in the count"
+                  : "Show overdue work again")
             .padding(.horizontal, 12)
             .padding(.top, 8)
             .padding(.bottom, 3)

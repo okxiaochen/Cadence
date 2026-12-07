@@ -13,6 +13,26 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Cadence can open itself when you log in.** Settings › Planning › On this
+  Mac. It sits beside the menu bar switch because the two go together — the
+  agenda in the menu bar is only there while Cadence is running. macOS asks you
+  to allow the login item the first time, in a notification that is easy to
+  miss; if it is waiting, the panel says so and takes you to the right place in
+  System Settings.
+- **Today can stop showing work that is already late.** Under Group & Sort there
+  is now a *Show Overdue* switch, and turning it off leaves Today holding only
+  today: what is due today, what has a clock running, and whatever you put on
+  today's calendar — including something late you deliberately dragged there.
+  It is the same switch as the Overdue section in the menu bar, so putting the
+  work away puts it away in both places, and in the counts beside them. Nothing
+  is deleted or rescheduled; turn it back on and it is all still there.
+- **The desktop companion has been removed.** The window that sat on the
+  desktop, the saved questions that ran on a cadence, and the suggestions to
+  take a break, stand up or drink water have all gone. It was off unless you
+  switched it on, and a window that covers part of your desktop all day has to
+  be worth it every day. Choosing the assistant's character has moved to
+  Settings → AI, where it now shapes the voice of replies and nothing else.
+
 ## 0.10.1 — 2026-08-18
 
 - **"The release information could not be read" now says what actually

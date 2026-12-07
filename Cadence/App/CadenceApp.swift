@@ -4,7 +4,6 @@ import SwiftUI
 struct CadenceApp: App {
     @State private var model: AppModel
     @State private var quickCapture: QuickCaptureController
-    @State private var pet: PetWindowController
     @State private var preferences = Preferences.shared
     @State private var session: AgentSession
     @State private var updater: Updater
@@ -72,8 +71,6 @@ struct CadenceApp: App {
         let model = AppModel(database: database)
         _model = State(initialValue: model)
         _quickCapture = State(initialValue: QuickCaptureController(model: model))
-
-
         _updater = State(initialValue: Updater(database: database))
         _notifications = State(initialValue: NotificationService(model: model))
         _externalAgents = State(initialValue: ExternalAgentService(model: model))
@@ -82,9 +79,6 @@ struct CadenceApp: App {
         let session = AgentSession(model: model)
         _session = State(initialValue: session)
         _scheduledRuns = State(initialValue: ScheduledRuns(model: model, session: session))
-        _pet = State(initialValue: PetWindowController(
-            model: model, preferences: .shared, session: session
-        ))
         _startupError = State(initialValue: failure)
     }
 
@@ -103,7 +97,6 @@ struct CadenceApp: App {
                     await updater.checkInBackground()
                     externalAgents.startIfEnabled()
                     scheduledRuns.start()
-                    pet.setVisible(preferences.showsDesktopPet)
                     GlobalHotkey.shared.register(.quickCapture) { [quickCapture] in
                         Task { @MainActor in quickCapture.toggle() }
                     }
@@ -115,9 +108,6 @@ struct CadenceApp: App {
                     ) { [model] in
                         Task { @MainActor in model.toggleTimerForFocusedTask() }
                     }
-                }
-                .onChange(of: preferences.showsDesktopPet) { _, shows in
-                    pet.setVisible(shows)
                 }
                 // `cadence://…` from a script, a launcher or a git hook.
                 .onOpenURL { url in

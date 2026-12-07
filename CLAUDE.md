@@ -126,10 +126,9 @@ never a behaviour**, and that rule lives in `promptSection` rather than in each
 voice so a new one cannot omit it — a blunt character that decides you do not
 need to hear about a clash has stopped being a character. Every shipped voice
 carries at least one *prohibition*, which is the part that actually moves a
-model's register; a test enforces it. `dailyRemarks` sits on the persona because
-how much somebody talks is not a preference about them, it is them — and it is
-spent when something is **said**, not when a cadence is checked, so a morning of
-`SKIP`s leaves the afternoon's one worthwhile remark affordable.
+model's register; a test enforces it. It is tone and nothing else: there is no
+surface left on which the companion speaks unasked, so `dailyRemarks` and the
+budget it governed went with the desktop window in 0.11.0.
 
 `Features/Shared/DesignSystem.swift` holds the spacing scale (`Metrics`), type
 scale (`Typography`) and the shared row furniture. Use them rather than fresh
@@ -220,6 +219,30 @@ finds it far faster than reading the code.
 - `Calendar/` — EventKit. Read as busy time; published to a dedicated calendar
   that **cannot be made read-only** (no such API), so the database wins and
   every reconcile overwrites.
+
+**There is no desktop companion.** The floating cat window, its saved questions
+with cadences, and the break/stand/water nudges were removed in 0.11.0: it was
+off by default, nobody ran it, and a window that sits over the desktop all day
+has to earn that space every day. The scheduled questions went with it rather
+than being rehomed — the three unattended runs in `ScheduledRuns` are the
+remaining unprompted surface, and they land in chat and memory where there is
+already somewhere to read them.
+
+`System/LaunchAtLogin.swift` asks `SMAppService` every time and keeps **no**
+copy in `Preferences`. The login item is the system's record and can be
+switched off in System Settings without the app hearing about it, so a mirrored
+flag would go on claiming it was on for somebody who kept finding Cadence
+closed in the morning. It also records *this bundle's path*: switching it on
+from a Debug build registers DerivedData, which keeps working until that copy
+is deleted and then fails silently — hence the location warning in the panel.
+
+`Preferences.showsOverdue` is one flag across three surfaces: the Today list,
+the menu bar agenda, and the counts both carry. Each applies its own reading of
+"late" — the menu bar also puts away a block that ran out earlier today, the
+list does not, because a list of today's work that drops this morning's 10:00
+at 10:30 is hiding today. Write it through `AppModel.showsOverdue`, never
+`Preferences` directly: the list observation and the sidebar badges restart off
+`query`, and setting the preference alone leaves both stale.
 
 Two invariants live in `TodoRepository`, so every path — drag, AI, quick
 capture, undo — maintains them without call-site logic:

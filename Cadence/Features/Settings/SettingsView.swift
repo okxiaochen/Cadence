@@ -25,6 +25,10 @@ private struct PlanningSettings: View {
     @Environment(Preferences.self) private var preferences
     @AppStorage("showsMenuBarItem") private var showsMenuBarItem = true
 
+    /// Held here rather than in the environment: there is nothing to keep in
+    /// sync, because it holds no state of its own — it asks the system.
+    @State private var launch = LaunchAtLogin()
+
     var body: some View {
         @Bindable var preferences = preferences
 
@@ -51,92 +55,45 @@ private struct PlanningSettings: View {
                 Toggle("Include weekends", isOn: $preferences.includesWeekends)
             }
 
-            Section("Desktop companion") {
-                Toggle("Show on the desktop", isOn: $preferences.showsDesktopPet)
+            // One section, because the two are the same question asked twice:
+            // whether Cadence is there when you are not looking at it. The
+            // status item only exists while the app is running, so switching
+            // it on and then not starting the app is a half-answer.
+            Section("On this Mac") {
+                Toggle("Open Cadence at login", isOn: Binding(
+                    get: { launch.isOn },
+                    set: { launch.set($0) }
+                ))
+                Toggle("Show the agenda in the menu bar", isOn: $showsMenuBarItem)
 
-                if preferences.showsDesktopPet {
-
-                    CompanionCharacter()
-
-                    Picker("Suggest a break after", selection: $preferences.breakAfterMinutes) {
-                        ForEach([25, 40, 50, 60, 90], id: \.self) { Text("\($0)m").tag($0) }
-                    }
-                    Picker("Suggest standing up after", selection: $preferences.moveAfterMinutes) {
-                        Text("Never").tag(0)
-                        ForEach([30, 45, 50, 60, 90], id: \.self) { Text("\($0)m").tag($0) }
-                    }
-                    Picker("Suggest water every", selection: $preferences.waterAfterMinutes) {
-                        Text("Never").tag(0)
-                        ForEach([45, 60, 90, 120], id: \.self) { Text("\($0)m").tag($0) }
-                    }
-
-                    LabeledContent("Buttons") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach($preferences.petPrompts) { $saved in
-                                HStack(spacing: 6) {
-                                    TextField("Label", text: $saved.title)
-                                        .frame(width: 90)
-                                    TextField("What to ask", text: $saved.prompt)
-                                    Picker("", selection: Binding(
-                                        get: { saved.everyMinutes ?? 0 },
-                                        set: { saved.everyMinutes = $0 == 0 ? nil : $0 }
-                                    )) {
-                                        Text("Button").tag(0)
-                                        Text("30m").tag(30)
-                                        Text("1h").tag(60)
-                                        Text("2h").tag(120)
-                                        Text("4h").tag(240)
-                                        Text("Daily").tag(1440)
-                                    }
-                                    .labelsHidden()
-                                    .frame(width: 78)
-                                    Button {
-                                        preferences.petPrompts.removeAll { $0.id == saved.id }
-                                    } label: {
-                                        Image(systemName: "minus.circle")
-                                    }
-                                    .buttonStyle(.plain)
-                                    .foregroundStyle(.secondary)
-                                }
-                                .textFieldStyle(.roundedBorder)
-                                .font(.caption)
-                            }
-
-                            Button("Add a button") {
-                                preferences.petPrompts.append(
-                                    PetPrompt(title: "", prompt: "")
-                                )
-                            }
-                            .controlSize(.small)
+                if launch.needsApproval {
+                    LabeledContent("Waiting") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("macOS needs you to allow this under Login Items. "
+                                 + "It asked once, in a notification.")
+                            Button("Open Login Items") { launch.openLoginItemsSettings() }
+                                .controlSize(.small)
                         }
                     }
+                    .font(.caption)
+                }
 
-                    Text("A cadence turns a button into something it checks on its "
-                         + "own — weather, a share price, a feed you follow. It only "
-                         + "runs while you are at the desk, and only speaks when "
-                         + "there is something worth saying. Anything it has to "
-                         + "fetch needs a command you have allowed under AI.")
+                if let failure = launch.failure {
+                    Text(failure)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.red)
+                }
 
-                    Text("Each button sends its text to the assistant. What is "
-                         + "worth asking depends on what you have connected — "
-                         + "\u{201C}what did I miss today?\u{201D} means something "
-                         + "different with a ticket tracker attached — so these "
-                         + "are yours to write rather than a fixed list.")
+                // Worth saying before it is switched on rather than after it
+                // quietly stops working: the login item points at this copy.
+                if launch.isOn, let where_ = launch.unexpectedLocation {
+                    Text("Started from \(where_) — the login item follows this "
+                         + "copy, not the name. Move Cadence to Applications and "
+                         + "switch this off and on again, or the morning it is "
+                         + "deleted nothing will open and nothing will say why.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-
-                Text("A small window that stays on the desktop. Point at it for "
-                     + "today, or click it to open Cadence. It holds still when "
-                     + "nothing is happening — an animation that never stops "
-                     + "costs a fifth of a processor core, all day.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Section("Menu bar") {
-                Toggle("Show the agenda in the menu bar", isOn: $showsMenuBarItem)
             }
 
             Section("Scheduling") {
@@ -170,114 +127,13 @@ private struct PlanningSettings: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { launch.refresh() }
     }
 
     private func hourLabel(_ hour: Int) -> String {
         guard hour < 24 else { return "midnight" }
         let date = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date()) ?? Date()
         return date.formatted(.dateTime.hour())
-    }
-}
-
-/// Choosing who the companion is, and editing one if none of them fit.
-///
-/// Its own view rather than a `@ViewBuilder` on `PlanningSettings` because it
-/// needs a binding into the persona being edited, and a builder called from a
-/// body that has already rebound `preferences` cannot have one.
-private struct CompanionCharacter: View {
-    @Environment(Preferences.self) private var preferences
-
-    /// Where the selected persona sits in the editable list, or nil when a
-    /// built-in is selected. Built-ins are code and cannot be written to, so
-    /// this doubles as "is there anything to show an editor for".
-    private var editableIndex: Int? {
-        preferences.customPersonas.firstIndex { $0.id == preferences.personaID }
-    }
-
-    var body: some View {
-        @Bindable var preferences = preferences
-
-        // A plain Form row rather than a `LabeledContent` holding its own
-        // stack: inside one, the picker floats in the middle of the trailing
-        // column and the caption sets ragged-left against the window edge,
-        // which reads as a different kind of control from the four rows under
-        // it. It is the same control, so it should sit the same way.
-        Picker("Character", selection: $preferences.personaID) {
-            ForEach(preferences.allPersonas) { Text($0.name).tag($0.id) }
-        }
-
-        VStack(alignment: .leading, spacing: 8) {
-            // Only while choosing. The editor's own "In one line" field holds
-            // the same sentence, and a caption repeating the field two rows
-            // above it is the app saying one thing twice.
-            if editableIndex == nil {
-                Text(preferences.persona.tagline)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let index = editableIndex {
-                editor(for: $preferences.customPersonas[index])
-            } else {
-                Button("Make a copy to edit") {
-                    let copy = preferences.persona.copyForEditing()
-                    preferences.customPersonas.append(copy)
-                    preferences.personaID = copy.id
-                }
-                .controlSize(.small)
-            }
-
-            Text("The character is how it speaks, not what it does — it will "
-                 + "not soften a clash or round off a time to stay in voice. How "
-                 + "often it speaks up unasked is part of the character too, so a "
-                 + "quiet one stays quiet however many cadences you set below.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private func editor(for persona: Binding<Persona>) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                TextField("Name", text: persona.name)
-                    .frame(width: 110)
-                TextField("In one line", text: persona.tagline)
-            }
-            TextEditor(text: persona.voice)
-                .font(.caption)
-                .frame(height: 96)
-                .scrollContentBackground(.hidden)
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))
-
-            HStack(spacing: 8) {
-                Picker("Speaks up", selection: persona.dailyRemarks) {
-                    Text("Never").tag(0)
-                    ForEach([1, 2, 3, 4, 6, 8, 12], id: \.self) { Text("\($0)x a day").tag($0) }
-                }
-                .frame(width: 210)
-                Spacer()
-                Button("Delete") {
-                    let gone = persona.wrappedValue
-                    preferences.customPersonas.removeAll { $0.id == gone.id }
-                    // Back to what it was copied from rather than to the first
-                    // in the list: somebody who edited Sable and gave up wants
-                    // Sable back, not whoever happens to sort first.
-                    preferences.personaID = gone.basedOn ?? Persona.fallback.id
-                }
-                .controlSize(.small)
-            }
-
-            Text("Written in the second person, as instructions to it. The part "
-                 + "that actually changes how it sounds is what you tell it *not* "
-                 + "to do.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .textFieldStyle(.roundedBorder)
-        .font(.caption)
     }
 }
 
@@ -384,6 +240,108 @@ private struct CalendarSettings: View {
 
 // MARK: - AI
 
+/// Choosing who the companion is, and editing one if none of them fit.
+///
+/// Under AI rather than Planning: the character is the voice of every reply the
+/// assistant gives, and since the desktop window went it is the voice of
+/// nothing else. It sat beside a “show on the desktop” toggle for as long as
+/// that was the surface it spoke on.
+///
+/// Its own view rather than a `@ViewBuilder` on `AISettings` because it needs a
+/// binding into the persona being edited, and a builder called from a body that
+/// has already rebound `preferences` cannot have one.
+private struct CompanionCharacter: View {
+    @Environment(Preferences.self) private var preferences
+
+    /// Where the selected persona sits in the editable list, or nil when a
+    /// built-in is selected. Built-ins are code and cannot be written to, so
+    /// this doubles as "is there anything to show an editor for".
+    private var editableIndex: Int? {
+        preferences.customPersonas.firstIndex { $0.id == preferences.personaID }
+    }
+
+    var body: some View {
+        @Bindable var preferences = preferences
+
+        // A plain Form row rather than a `LabeledContent` holding its own
+        // stack: inside one, the picker floats in the middle of the trailing
+        // column and the caption sets ragged-left against the window edge,
+        // which reads as a different kind of control from the four rows under
+        // it. It is the same control, so it should sit the same way.
+        Picker("Character", selection: $preferences.personaID) {
+            ForEach(preferences.allPersonas) { Text($0.name).tag($0.id) }
+        }
+
+        VStack(alignment: .leading, spacing: 8) {
+            // Only while choosing. The editor's own "In one line" field holds
+            // the same sentence, and a caption repeating the field two rows
+            // above it is the app saying one thing twice.
+            if editableIndex == nil {
+                Text(preferences.persona.tagline)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let index = editableIndex {
+                editor(for: $preferences.customPersonas[index])
+            } else {
+                Button("Make a copy to edit") {
+                    let copy = preferences.persona.copyForEditing()
+                    preferences.customPersonas.append(copy)
+                    preferences.personaID = copy.id
+                }
+                .controlSize(.small)
+            }
+
+            Text("The character is how it speaks, not what it does — it will "
+                 + "not soften a clash or round off a time to stay in voice, and "
+                 + "it changes no plan, no estimate and no answer. Only the "
+                 + "wording of them.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func editor(for persona: Binding<Persona>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                TextField("Name", text: persona.name)
+                    .frame(width: 110)
+                TextField("In one line", text: persona.tagline)
+            }
+            TextEditor(text: persona.voice)
+                .font(.caption)
+                .frame(height: 96)
+                .scrollContentBackground(.hidden)
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))
+
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Delete") {
+                    let gone = persona.wrappedValue
+                    preferences.customPersonas.removeAll { $0.id == gone.id }
+                    // Back to what it was copied from rather than to the first
+                    // in the list: somebody who edited Sable and gave up wants
+                    // Sable back, not whoever happens to sort first.
+                    preferences.personaID = gone.basedOn ?? Persona.fallback.id
+                }
+                .controlSize(.small)
+            }
+
+            Text("Written in the second person, as instructions to it. The part "
+                 + "that actually changes how it sounds is what you tell it *not* "
+                 + "to do.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .textFieldStyle(.roundedBorder)
+        .font(.caption)
+    }
+}
+
 private struct AISettings: View {
     @Environment(AgentSession.self) private var session
     @Environment(ExternalAgentService.self) private var externalAgents
@@ -419,6 +377,9 @@ private struct AISettings: View {
         @Bindable var preferences = preferences
 
         Form {
+            Section("Character") {
+                CompanionCharacter()
+            }
             Section("Unattended runs") {
                 Toggle("Draft tomorrow's plan each evening", isOn: $scheduledRuns.nightlyPlanEnabled)
                 Toggle("Look back over the fortnight on Sundays", isOn: $scheduledRuns.weeklyReflectionEnabled)

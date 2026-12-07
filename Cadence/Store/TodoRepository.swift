@@ -152,10 +152,18 @@ enum TodoRepository {
         )
     }
 
-    static func counts(_ db: Database, now: Date = Date(), calendar: Calendar = .current) throws -> [SmartList: Int] {
+    /// `showsOverdue` is passed in rather than read from `Preferences`: this
+    /// runs on the database queue and `Preferences` is main-actor. A badge
+    /// counting what its own list will not show is the bug worth the argument.
+    static func counts(
+        _ db: Database,
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        showsOverdue: Bool = true
+    ) throws -> [SmartList: Int] {
         var result: [SmartList: Int] = [:]
         for list in SmartList.allCases where list != .logbook {
-            let query = TodoQuery(selection: .smart(list))
+            let query = TodoQuery(selection: .smart(list), showsOverdue: showsOverdue)
             let predicate = Self.predicate(for: query, now: now, calendar: calendar)
             result[list] = try Int.fetchOne(
                 db,
@@ -514,9 +522,16 @@ enum TodoRepository {
 
         switch query.selection {
         case .smart(.today):
+            // Only the dated branch narrows. A task carried over from last
+            // week but dragged onto today's calendar, or one with a clock
+            // running on it, is today's work whatever its date says — so the
+            // other two branches hold it either way.
+            let dated = query.showsOverdue
+                ? "dueAt IS NOT NULL AND dueAt < :endOfToday"
+                : "dueAt IS NOT NULL AND dueAt >= :startOfToday AND dueAt < :endOfToday"
             clauses.append("""
                 \(available) AND (
-                  (dueAt IS NOT NULL AND dueAt < :endOfToday)
+                  (\(dated))
                   OR status = 'doing'
                   OR EXISTS (
                     SELECT 1 FROM time_block b

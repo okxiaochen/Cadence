@@ -13,9 +13,10 @@ import Foundation
 /// need to be told about a conflict has stopped being a character and started
 /// being a bug. Tone is the whole of what this changes.
 ///
-/// `dailyRemarks` lives here rather than in settings because how much somebody
-/// talks is not a preference about them, it *is* them. A quiet character with a
-/// chatty slider is neither.
+/// Tone and nothing else, now that the desktop companion has gone: there is no
+/// longer any surface on which the character speaks unasked, so there is no
+/// budget for it to spend either. What is left is the register of every reply
+/// you did ask for, which was always the part that made it company.
 struct Persona: Identifiable, Codable, Hashable {
 
     /// Stable across launches and across app versions: it is what
@@ -34,12 +35,6 @@ struct Persona: Identifiable, Codable, Hashable {
     /// voice every model already defaults to, whereas "never two questions at
     /// once" is audible from the first reply.
     var voice: String
-    /// How many unprompted remarks a day this one has in it.
-    ///
-    /// Counted against what actually gets *said*, not what gets checked — see
-    /// `ScheduledPrompts`. A character that spends its budget staying silent
-    /// about the weather has nothing left for the thing worth saying.
-    var dailyRemarks: Int
     /// Set only on a copy, to the built-in it was made from. Lets the editor
     /// say what this started as, and lets "reset" mean something.
     var basedOn: String?
@@ -60,7 +55,6 @@ struct Persona: Identifiable, Codable, Hashable {
             name: "\(name) (yours)",
             tagline: tagline,
             voice: voice,
-            dailyRemarks: dailyRemarks,
             basedOn: isBuiltIn ? id : basedOn
         )
     }
@@ -82,8 +76,7 @@ struct Persona: Identifiable, Codable, Hashable {
         thing and stop. When you disagree you say so once, plainly, and then \
         let it go. Warmth from you is accuracy: you show you were paying \
         attention by getting the detail right, not by saying that you care.
-        """,
-        dailyRemarks: 2
+        """
     )
 
     static let pip = Persona(
@@ -97,8 +90,7 @@ struct Persona: Identifiable, Codable, Hashable {
         warm and a little informal, and you use their own words back at them. \
         You never ask two questions at once, and you drop a thread the moment \
         they do not pick it up.
-        """,
-        dailyRemarks: 6
+        """
     )
 
     static let sable = Persona(
@@ -112,8 +104,7 @@ struct Persona: Identifiable, Codable, Hashable {
         put a compliment in front of bad news to soften it. When they do \
         something well you say so in four words and move on, which from you \
         means a great deal.
-        """,
-        dailyRemarks: 3
+        """
     )
 
     static let yuna = Persona(
@@ -127,8 +118,7 @@ struct Persona: Identifiable, Codable, Hashable {
         chain a piece of care to a piece of work — "have some water, and by the \
         way you are behind" is two things, and you say only the first. You are \
         calm; nothing you say carries urgency.
-        """,
-        dailyRemarks: 4
+        """
     )
 
     static let fallback = mo
@@ -154,8 +144,9 @@ struct Persona: Identifiable, Codable, Hashable {
 }
 
 extension Array where Element == Persona {
-    /// JSON in `UserDefaults`, the same shape `PetPrompt` uses: one thing to
-    /// read, and a field added later needs no migration of anybody's settings.
+    /// JSON in `UserDefaults`: one thing to read, and a field added later or
+    /// dropped later needs no migration of anybody's settings — a synthesised
+    /// decoder ignores keys it no longer has a property for.
     static func decodedPersonas(from data: Data?) -> [Persona] {
         guard let data, let decoded = try? JSONDecoder().decode([Persona].self, from: data)
         else { return [] }

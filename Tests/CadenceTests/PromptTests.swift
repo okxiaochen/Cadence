@@ -32,15 +32,12 @@ final class PromptTests: XCTestCase {
             meegle: MeegleClient { _ in Data(#"{"list": []}"#.utf8) }
         )
         let names = Set(catalog.tools().map(\.name))
-        let prompts = ([
+        let prompts = [
             AgentSession.workItemRules(enabled: true),
             ScheduledRuns.nightlyPrompt(includingWorkItems: true),
             ScheduledRuns.reflectionPrompt,
             ScheduledRuns.portraitPrompt
-            // The shipped questions name tools too, and a cadence that calls a
-            // tool that no longer exists fails unattended, at nine in the
-            // evening, where nobody sees it.
-        ] + PetPrompt.defaults.map(\.prompt)).joined(separator: "\n")
+        ].joined(separator: "\n")
 
         // Anything shaped like a tool call in the prose has to be a real tool.
         for token in prompts.split(whereSeparator: { !$0.isLetter && $0 != "_" }) {
@@ -299,25 +296,4 @@ final class PlaceTests: XCTestCase {
         XCTAssertEqual(AgentSession.placeRule("   "), "")
     }
 
-    /// The bug this fixes: `wttr.in/?format=j1` has no place in it, so the
-    /// service answers by geolocating the connection — and reports the internet
-    /// provider's exchange, an hour's drive from where anyone was sitting.
-    func testTheShippedWeatherQuestionNamesAPlace() {
-        XCTAssertTrue(PetPrompt.weather.prompt.contains("PLACE"))
-        XCTAssertFalse(PetPrompt.weather.prompt.contains("wttr.in/?format=j1"))
-    }
-
-    /// Replaced on launch — but only while it is still the text that shipped.
-    func testTheOldWordingIsRecognisedSoItCanBeReplaced() {
-        XCTAssertTrue(PetPrompt.supersededWeather.contains(
-            "Use run_command with: curl -s 'wttr.in/?format=j1'\n\n"
-                + "Tell me only about something I would act on — rain arriving "
-                + "before I go out, a severe alert, a big swing in temperature. "
-                + "Not the forecast, and not that it is unchanged."
-        ))
-        XCTAssertFalse(PetPrompt.supersededWeather.contains(PetPrompt.weather.prompt),
-                       "the current wording must never be superseded by itself")
-        XCTAssertFalse(PetPrompt.supersededWeather.contains("What is the weather?"),
-                       "an edited question is the user's, not ours to overwrite")
-    }
 }
