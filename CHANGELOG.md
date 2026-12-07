@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.11.1 — 2026-12-07
+
 - **Update checks no longer run into GitHub's rate limit.** "GitHub is
   rate-limiting this network" was by far the commonest thing a failed check
   said, and it was never about Cadence: GitHub allows 60 unauthenticated
