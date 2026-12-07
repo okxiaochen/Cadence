@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-07
+
 - **Cadence can open itself when you log in.** Settings › Planning › On this
   Mac. It sits beside the menu bar switch because the two go together — the
   agenda in the menu bar is only there while Cadence is running. macOS asks you
