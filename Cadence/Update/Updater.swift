@@ -51,6 +51,7 @@ final class Updater {
         static let lastChecked = "lastUpdateCheckAt"
         static let skippedVersion = "skippedUpdateVersion"
         static let lastAttempt = "lastUpdateCheckAttemptAt"
+        static let retryAfter = "updateCheckRetryAfter"
     }
 
     init(database: AppDatabase, session: URLSession = .shared) {
@@ -94,6 +95,10 @@ final class Updater {
         let lastAttempt = UserDefaults.standard.object(forKey: Key.lastAttempt) as? Date
         if let lastAttempt, now.timeIntervalSince(lastAttempt) < 60 * 30 { return }
 
+        // And when GitHub named the hour it would answer again, wait for it.
+        if let retryAfter = UserDefaults.standard.object(forKey: Key.retryAfter) as? Date,
+           now < retryAfter { return }
+
         await check(announcing: false)
     }
 
@@ -112,31 +117,26 @@ final class Updater {
         state = .checking
 
         do {
-            var request = URLRequest(url: ReleaseFeed.latestURL)
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            request.setValue("Cadence/\(currentVersion)", forHTTPHeaderField: "User-Agent")
-            request.timeoutInterval = 20
-
             UserDefaults.standard.set(Date(), forKey: Key.lastAttempt)
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse else {
-                throw ReleaseFeedError.malformed
+
+            // Conditional requests were tried here and taken out again, and
+            // should not be tried a third time: GitHub exempts a 304 from the
+            // primary limit only for requests carrying an `Authorization`
+            // header, which a public app has none to send. The answer was not
+            // to ask the API more cheaply but to stop asking it — see
+            // `ReleaseFeed.latestURL`.
+            let data: Data
+            do {
+                data = try await fetch(ReleaseFeed.latestURL)
+            } catch ReleaseFeedError.http(let status) where status == 404 || status == 403 {
+                // No `release.json` on the newest release — one cut before it
+                // existed, or one published without it. The API still knows.
+                data = try await fetch(ReleaseFeed.fallbackURL)
             }
 
-            guard http.statusCode == 200 else {
-                throw ReleaseFeedError.from(status: http.statusCode, headers: http.allHeaderFields)
-            }
-
-            // Conditional requests were tried here and taken out again. The
-            // reason for them was that a 304 costs nothing against GitHub's
-            // rate limit; measured against the live API, a 304 costs exactly
-            // what a 200 costs. What was left was bandwidth, bought with an
-            // invariant worth more than that — the ETag could only be stored
-            // after a check that found *nothing*, because a 304 carries no
-            // release to put in the banner, so storing one after finding an
-            // update made the offer vanish and never return.
             let release = try ReleaseFeed.parse(data)
             noteChecked()
+            UserDefaults.standard.removeObject(forKey: Key.retryAfter)
 
             guard release.version > currentVersion else {
                 state = announcing ? .upToDate : .idle
@@ -149,8 +149,32 @@ final class Updater {
             state = .available(release)
 
         } catch {
+            // A rate limit comes with the hour it lifts. Honouring it is the
+            // difference between waiting once and spending every remaining
+            // launch re-asking a question that cannot be answered yet.
+            if case ReleaseFeedError.rateLimited(let resetAt) = error, let resetAt {
+                UserDefaults.standard.set(resetAt, forKey: Key.retryAfter)
+            }
             state = announcing ? .failed(error.localizedDescription) : .idle
         }
+    }
+
+    /// One request, with the non-200 turned into something that says which
+    /// failure it was.
+    private func fetch(_ url: URL) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("Cadence/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 20
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw ReleaseFeedError.malformed
+        }
+        guard http.statusCode == 200 else {
+            throw ReleaseFeedError.from(status: http.statusCode, headers: http.allHeaderFields)
+        }
+        return data
     }
 
     // MARK: - Installing

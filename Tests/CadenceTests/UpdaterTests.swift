@@ -97,6 +97,46 @@ final class UpdaterTests: XCTestCase {
         XCTAssertThrowsError(try ReleaseFeed.parse(Data("{}".utf8)))
     }
 
+    // MARK: - Where the check looks
+
+    /// The whole point of the change: the commonest update failure was never
+    /// about the release, it was 60 unauthenticated requests an hour shared
+    /// with every other tool on the user's machine.
+    func testTheCheckDoesNotGoThroughTheRateLimitedAPI() {
+        XCTAssertNotEqual(ReleaseFeed.latestURL.host, "api.github.com")
+        XCTAssertTrue(
+            ReleaseFeed.latestURL.path.contains("releases/latest/download"),
+            "the static asset path is what has no API budget: \(ReleaseFeed.latestURL)"
+        )
+        // The fallback is allowed to be the API — it is the one that still
+        // works for a release published without the file.
+        XCTAssertEqual(ReleaseFeed.fallbackURL.host, "api.github.com")
+    }
+
+    /// The updater reads a file `scripts/release.sh` writes, and nothing at
+    /// build time connects the two: rename a field in one and the other finds
+    /// out from a user whose updates quietly stopped. The same reasoning as
+    /// `testShippedMigrationIdentifiersAreStable` — a rule only a comment
+    /// knows is a rule that gets skipped.
+    func testTheReleaseScriptWritesEveryFieldTheParserReads() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()  // CadenceTests
+            .deletingLastPathComponent()  // Tests
+            .deletingLastPathComponent()  // repo
+        let script = try String(
+            contentsOf: root.appendingPathComponent("scripts/release.sh"), encoding: .utf8
+        )
+
+        for key in ["tag_name", "html_url", "draft", "prerelease", "body",
+                    "assets", "browser_download_url", "size", "name"] {
+            XCTAssertTrue(script.contains(key), "release.sh no longer writes \(key)")
+        }
+        XCTAssertTrue(
+            script.contains(ReleaseFeed.metadataAssetName),
+            "release.sh must publish the asset the updater asks for by name"
+        )
+    }
+
     // MARK: - Backups
 
     /// The promise the whole feature rests on: updating cannot lose tasks.

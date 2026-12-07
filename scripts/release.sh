@@ -88,13 +88,66 @@ echo "==> signing"
 swift scripts/sign-release.swift sign "$ZIP"
 [[ -f "$ZIP.sig" ]] || { echo "signing produced no .sig" >&2; exit 1; }
 
+# The file the updater actually reads, so the check never touches
+# api.github.com. The REST API allows 60 unauthenticated requests an hour per
+# *address*, shared with every other tool on the user's machine, and a 304 is
+# only free to a caller sending an Authorization header — which a public app
+# has none to send. `releases/latest/download/release.json` is served by the
+# same infrastructure as the zip and has no such budget.
+#
+# Written in the shape GitHub's own API returns, so `ReleaseFeed.parse` reads
+# this and the API fallback with one parser and cannot drift between them.
+# The asset URLs are deterministic from the tag, so this needs no round trip.
+echo "==> release.json"
+META="dist/release.json"
+BASE="https://github.com/okxiaochen/Cadence/releases/download/v$VERSION"
+jq -n \
+  --arg tag "v$VERSION" \
+  --arg name "Cadence $VERSION" \
+  --rawfile body "$NOTES_FILE" \
+  --arg page "https://github.com/okxiaochen/Cadence/releases/tag/v$VERSION" \
+  --arg zipName "$(basename "$ZIP")" \
+  --argjson zipSize "$(stat -f%z "$ZIP")" \
+  --arg zipURL "$BASE/$(basename "$ZIP")" \
+  --arg sigName "$(basename "$ZIP.sig")" \
+  --argjson sigSize "$(stat -f%z "$ZIP.sig")" \
+  --arg sigURL "$BASE/$(basename "$ZIP.sig")" \
+  '{
+     tag_name: $tag, name: $name, body: $body, html_url: $page,
+     draft: false, prerelease: false,
+     assets: [
+       { name: $zipName, size: $zipSize, browser_download_url: $zipURL },
+       { name: $sigName, size: $sigSize, browser_download_url: $sigURL }
+     ]
+   }' > "$META"
+
 git add project.yml CHANGELOG.md
 git commit -m "Release $VERSION"
 git tag "v$VERSION"
 git push origin main --tags
 
-gh release create "v$VERSION" "$ZIP" "$ZIP.sig" \
+gh release create "v$VERSION" "$ZIP" "$ZIP.sig" "$META" \
   --title "Cadence $VERSION" \
   --notes-file "$NOTES_FILE"
+
+# A release without this is one that quietly sends every updater back to the
+# rate-limited API, which is the bug this whole file was changed to fix.
+# Retried, because the asset has just been uploaded and the redirect behind
+# `latest/download` can take a few seconds to see it. One attempt would make
+# this a check that cries wolf, and a check that cries wolf gets deleted.
+echo "==> verifying the updater's own path"
+RESOLVED=""
+for _ in 1 2 3 4 5; do
+  RESOLVED=$(curl -sL -o /dev/null -w '%{http_code}' \
+    "https://github.com/okxiaochen/Cadence/releases/latest/download/release.json")
+  [[ "$RESOLVED" == "200" ]] && break
+  sleep 3
+done
+[[ "$RESOLVED" == "200" ]] || {
+  echo "release.json is not resolving at releases/latest/download (got $RESOLVED)." >&2
+  echo "The release is published, but updaters will fall back to the rate-" >&2
+  echo "limited API until this asset is reachable. Check the release page." >&2
+  exit 1
+}
 
 echo "==> done: $(gh release view "v$VERSION" --json url -q .url)"

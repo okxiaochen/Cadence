@@ -228,6 +228,17 @@ than being rehomed — the three unattended runs in `ScheduledRuns` are the
 remaining unprompted surface, and they land in chat and memory where there is
 already somewhere to read them.
 
+**The update check must never go through `api.github.com`.** It reads
+`releases/latest/download/release.json`, written by `scripts/release.sh` in the
+shape the API returns so one parser serves both. The API is the fallback only.
+60 unauthenticated requests an hour is per *address* and shared with every
+other tool on the machine, which made the rate limit the commonest update
+failure by a wide margin. Conditional requests do not help and should not be
+tried a third time: GitHub exempts a 304 from the primary limit only for
+requests carrying an `Authorization` header, and a public app has no token to
+ship. `testTheReleaseScriptWritesEveryFieldTheParserReads` exists because
+nothing at build time connects the script to the parser.
+
 `System/LaunchAtLogin.swift` asks `SMAppService` every time and keeps **no**
 copy in `Preferences`. The login item is the system's record and can be
 switched off in System Settings without the app hearing about it, so a mirrored

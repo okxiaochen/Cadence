@@ -13,6 +13,17 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Update checks no longer run into GitHub's rate limit.** "GitHub is
+  rate-limiting this network" was by far the commonest thing a failed check
+  said, and it was never about Cadence: GitHub allows 60 unauthenticated
+  requests an hour per network address, shared with every other tool on the
+  machine, so a Mac that also runs `git`, `gh` or a coding agent can be out of
+  budget before Cadence asks once. The check now reads a small file published
+  with each release instead, down the same road as the download itself, where
+  there is no such allowance to run out of. The old route is kept only as a
+  fallback. If a check does get refused, Cadence now waits until the hour
+  GitHub names rather than asking again in half an hour.
+
 ## 0.11.0 — 2026-12-07
 
 - **Cadence can open itself when you log in.** Settings › Planning › On this

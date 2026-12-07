@@ -108,7 +108,41 @@ extension ReleaseFeedError {
 }
 
 enum ReleaseFeed {
-    static let latestURL = URL(string: "https://api.github.com/repos/okxiaochen/Cadence/releases/latest")!
+
+    /// Where the update check actually looks.
+    ///
+    /// **Not** `api.github.com`, and that is the whole point. The REST API
+    /// allows 60 unauthenticated requests an hour *per address*, shared with
+    /// every other tool on the machine, so a developer's Mac can be out of
+    /// budget before Cadence asks once — which is how "GitHub is rate-limiting
+    /// this network" became the commonest thing the updater said.
+    ///
+    /// Conditional requests do not rescue it: GitHub exempts a 304 from the
+    /// primary limit only when the request carries an `Authorization` header,
+    /// and a public app has no token it could ship. Measured against the live
+    /// API, an unauthenticated 304 costs exactly what a 200 costs.
+    ///
+    /// `releases/latest/download/<name>` is a different road entirely. It
+    /// redirects to the newest non-prerelease asset and is served by the same
+    /// release infrastructure that already hands out the 7MB zip — if the
+    /// download works, this works. `release.json` is written by
+    /// `scripts/release.sh` in the shape GitHub's own API returns, so one
+    /// parser serves both this and the fallback below.
+    static let latestURL = URL(
+        string: "https://github.com/okxiaochen/Cadence/releases/latest/download/release.json"
+    )!
+
+    /// Used only when the static file is missing — a release cut before this
+    /// existed, or one published without it. Rate-limitable, which is the
+    /// reason it is second rather than first, but a rate-limited check that
+    /// recovers in an hour beats an update nobody is ever offered.
+    static let fallbackURL = URL(
+        string: "https://api.github.com/repos/okxiaochen/Cadence/releases/latest"
+    )!
+
+    /// The fixed asset name. Fixed is load-bearing: `latest/download` can only
+    /// resolve a name it does not have to guess the version of.
+    static let metadataAssetName = "release.json"
 
     /// Parses GitHub's release JSON. Kept separate from the networking so the
     /// decision "is this an update, and which file" is testable offline.
