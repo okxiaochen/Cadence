@@ -13,6 +13,12 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **New tags can be made where you need them.** The task panel used to offer
+  only the tags you already had, so a tag you had not thought of yet could not
+  be put on the task that made you think of it — you had to go and capture
+  something with a `#` in it first. There is now an "Add tag" field under the
+  tags: type a name and press return. An existing name attaches that tag
+  rather than making a second one with different capitals.
 - **Your tasks can now live in Apple Reminders too.** Switch it on in
   Settings › Calendar and Cadence keeps a "Cadence" list in Reminders with
   every open task — due on its day, or at its time if it is on the calendar —

@@ -467,6 +467,33 @@ final class AppModel {
         setWhen(date, includesTime: false, for: ids)
     }
 
+    /// Attach a tag by name, creating it if it is new.
+    ///
+    /// One transaction, not `createTag` followed by `addTag`, because those are
+    /// two `mutate` calls and so two undo steps — and typing a tag name is one
+    /// action. (The tag itself survives an undo, which is the same thing quick
+    /// capture's `#tag` does: the link is what was undone, and a tag with
+    /// nothing on it is visible in the sidebar and removable there.)
+    ///
+    /// The name is matched case-insensitively by `findOrCreateTag`, so typing
+    /// one that already exists attaches it rather than making a near-duplicate.
+    func addTag(named name: String, to ids: [String]) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        mutate("Add Tag", affecting: ids) { db in
+            let tag = try CatalogRepository.findOrCreateTag(db, named: trimmed)
+            for id in ids {
+                let existing = try String.fetchAll(
+                    db,
+                    sql: "SELECT tagID FROM task_tag WHERE taskID = ?",
+                    arguments: [id]
+                )
+                guard !existing.contains(tag.id) else { continue }
+                try TodoRepository.setTags(db, taskID: id, tagIDs: existing + [tag.id])
+            }
+        }
+    }
+
     /// Drop-onto-tag adds rather than toggles: dropping the same task twice
     /// should not silently remove the tag.
     func addTag(_ tagID: String, to ids: [String]) {

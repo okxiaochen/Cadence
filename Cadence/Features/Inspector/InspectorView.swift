@@ -11,6 +11,7 @@ struct TaskDetailView: View {
     @State private var draft: Todo
     @State private var notesPreview = false
     @State private var newSubtask = ""
+    @State private var newTag = ""
 
     init(detail: TodoDetail) {
         self.detail = detail
@@ -191,6 +192,22 @@ struct TaskDetailView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+
+            // Without this the only ways to make a tag were quick capture's
+            // `#tag` and the assistant — so from here the set looked closed,
+            // and a tag you had not thought of yet could not be added to the
+            // task that made you think of it. Same shape as "Add subtask"
+            // below rather than a new kind of control.
+            HStack(spacing: 6) {
+                Image(systemName: "plus").font(.caption).foregroundStyle(.secondary)
+                TextField("Add tag", text: $newTag)
+                    .textFieldStyle(.plain)
+                    .font(.caption)
+                    .onSubmit {
+                        model.addTag(named: newTag, to: [draft.id])
+                        newTag = ""
+                    }
             }
         }
     }
