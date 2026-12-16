@@ -31,8 +31,15 @@ final class AgendaTests: XCTestCase {
         )
     }
 
-    private func allDay(_ title: String, day: Int, status: TodoStatus = .todo) -> TodoDetail {
-        TodoDetail(todo: Todo(title: title, status: status, dueAt: date(day, 0)))
+    private func allDay(
+        _ title: String,
+        day: Int,
+        status: TodoStatus = .todo,
+        order: Double = 0
+    ) -> TodoDetail {
+        var todo = Todo(title: title, status: status, dueAt: date(day, 0))
+        todo.sortOrder = order
+        return TodoDetail(todo: todo)
     }
 
     private func sections(
@@ -115,6 +122,56 @@ final class AgendaTests: XCTestCase {
         )
         XCTAssertEqual(items[0].daysLate(now, calendar: calendar), 2)
         XCTAssertEqual(items[1].daysLate(now, calendar: calendar), 0)
+    }
+
+    // MARK: - Order within a day
+
+    func testAllDayWorkKeepsTheOrderYouPutItIn() {
+        // `nextSortOrder` hands a new task the largest sortOrder, so "the order
+        // you put them in" and "newest last" are the same statement. Titles
+        // chosen so alphabetical order is the exact reverse of insertion.
+        let items = AgendaBuilder.items(
+            blocks: [],
+            allDay: [
+                allDay("carrots", day: 5, order: 1000),
+                allDay("beans", day: 5, order: 2000),
+                allDay("apples", day: 5, order: 3000)
+            ],
+            calendar: calendar
+        )
+        XCTAssertEqual(items.map(\.todo.title), ["carrots", "beans", "apples"])
+    }
+
+    func testAFreshlyAddedTaskLandsUnderTheOneBeforeIt() {
+        let existing = [
+            allDay("zebra", day: 5, order: 1000),
+            allDay("aardvark", day: 5, order: 2000)
+        ]
+        let added = allDay("middle of the alphabet", day: 5, order: 3000)
+        let items = AgendaBuilder.items(blocks: [], allDay: existing + [added], calendar: calendar)
+        XCTAssertEqual(items.last?.todo.title, "middle of the alphabet")
+    }
+
+    func testTheOrderIsTotalSoTheListDoesNotShuffleBetweenRenders() {
+        // Swift's sort is not stable, so equal sortOrder — which old rows can
+        // share — would otherwise let two rows swap places on any redraw.
+        let tied = [
+            allDay("one", day: 5, order: 1000),
+            allDay("two", day: 5, order: 1000),
+            allDay("three", day: 5, order: 1000)
+        ]
+        let first = AgendaBuilder.items(blocks: [], allDay: tied, calendar: calendar)
+        let again = AgendaBuilder.items(blocks: [], allDay: tied.reversed(), calendar: calendar)
+        XCTAssertEqual(first.map(\.todo.id), again.map(\.todo.id))
+    }
+
+    func testTimedWorkStillGoesInTimeOrderAndAllDayLeadsTheDay() {
+        let items = AgendaBuilder.items(
+            blocks: [block("afternoon", day: 5, from: 15, to: 16), block("morning", day: 5, from: 9, to: 10)],
+            allDay: [allDay("no time on it", day: 5, order: 9000)],
+            calendar: calendar
+        )
+        XCTAssertEqual(items.map(\.todo.title), ["no time on it", "morning", "afternoon"])
     }
 
     func testBeyondTheHorizonIsNotListed() {

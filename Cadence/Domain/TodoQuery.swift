@@ -194,3 +194,16 @@ struct TodoSection: Identifiable, Hashable {
     /// Empty day sections are still shown, so there is somewhere to add to.
     var acceptsQuickAdd: Bool = false
 }
+
+/// What a newly captured task inherits from the list it was typed into.
+///
+/// A list is a claim about a set of tasks, so adding to one should produce a
+/// task that belongs to it — otherwise the thing you just typed is not where
+/// you typed it. There are two lists on screen at once (the window's and the
+/// menu bar's), so the context has to travel with the capture rather than be
+/// read off whichever one `AppModel.query` happens to hold.
+struct CaptureContext: Equatable {
+    var projectID: String?
+    var tagNames: [String] = []
+    var dueAt: Date?
+}

@@ -405,7 +405,8 @@ struct MenuBarView: View {
             priority: parsed.priority,
             estimateMinutes: parsed.estimateMinutes,
             dueAt: parsed.dueAt,
-            scheduledAt: parsed.scheduledAt
+            scheduledAt: parsed.scheduledAt,
+            context: model.menuBarCaptureContext
         )
         newTask = ""
     }

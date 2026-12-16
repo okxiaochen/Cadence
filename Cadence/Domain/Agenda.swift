@@ -138,13 +138,26 @@ enum AgendaBuilder {
             }
 
         // All-day items lead the day, then everything in time order.
+        //
+        // Two all-day items on the same day have nothing to order them by but
+        // the order the user put them in, which is `sortOrder` — the same one
+        // the lists sort by, and the one `nextSortOrder` pushes a new task to
+        // the end of. Ordering them by title instead read as arbitrary from
+        // the outside: a task added from the menu bar landed wherever its
+        // first character fell, rather than under the one added before it.
         return (timed + untimed).sorted { lhs, rhs in
             if lhs.day != rhs.day { return lhs.day < rhs.day }
             switch (lhs.interval, rhs.interval) {
-            case (nil, nil): return lhs.todo.title < rhs.todo.title
+            case (nil, nil):
+                guard lhs.todo.sortOrder == rhs.todo.sortOrder else {
+                    return lhs.todo.sortOrder < rhs.todo.sortOrder
+                }
+                return lhs.todo.id < rhs.todo.id
             case (nil, _): return true
             case (_, nil): return false
-            case let (left?, right?): return left.start < right.start
+            case let (left?, right?):
+                guard left.start == right.start else { return left.start < right.start }
+                return lhs.todo.id < rhs.todo.id
             }
         }
     }

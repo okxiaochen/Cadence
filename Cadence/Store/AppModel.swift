@@ -288,16 +288,28 @@ final class AppModel {
         dueAt: Date? = nil,
         scheduledAt: Date? = nil,
         parentID: String? = nil,
-        notes: String = ""
+        notes: String = "",
+        context: CaptureContext? = nil
     ) -> String? {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
         // A new task inherits the context you are looking at: its project, its
-        // tag, and — if the list is a day — its date.
-        let contextProject = projectID ?? currentProjectID
-        let contextTags = tagNames.isEmpty ? currentTagNames : tagNames
-        let dueAt = dueAt ?? (scheduledAt == nil ? currentDefaultDate : nil)
+        // tag, and — if the list is a day — its date. "You" is the window by
+        // default, but the menu bar shows a list of its own and files into
+        // that one instead, so a caller can say which context it means.
+        // Getting this from `query` unconditionally meant a task typed into
+        // the menu bar inherited whatever the main window happened to be on,
+        // which is how one added from Today's popover could land in a project
+        // with no date at all — and so appear in neither list.
+        let inherited = context ?? CaptureContext(
+            projectID: currentProjectID,
+            tagNames: currentTagNames,
+            dueAt: currentDefaultDate
+        )
+        let contextProject = projectID ?? inherited.projectID
+        let contextTags = tagNames.isEmpty ? inherited.tagNames : tagNames
+        let dueAt = dueAt ?? (scheduledAt == nil ? inherited.dueAt : nil)
         let todo = Todo(
             title: trimmed,
             notes: notes,
@@ -634,12 +646,20 @@ final class AppModel {
     /// The date a task created in the current list should get. Nil where the
     /// list says nothing about when — a project or tag is not a day.
     var currentDefaultDate: Date? {
-        let calendar = Calendar.current
-        switch query.selection {
+        AppModel.defaultDate(for: query.selection)
+    }
+
+    /// Pure so the menu bar can ask the same question about *its* list.
+    static func defaultDate(
+        for selection: SidebarSelection,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Date? {
+        switch selection {
         case .smart(.today):
-            return calendar.startOfDay(for: Date())
+            return calendar.startOfDay(for: now)
         case .smart(.upcoming):
-            return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date()))
+            return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
         case .smart(.anytime), .smart(.stalled), .smart(.logbook), .project, .tag:
             return nil
         }

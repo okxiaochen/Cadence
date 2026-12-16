@@ -269,6 +269,18 @@ at 10:30 is hiding today. Write it through `AppModel.showsOverdue`, never
 `Preferences` directly: the list observation and the sidebar badges restart off
 `query`, and setting the preference alone leaves both stale.
 
+A new task inherits the list it was typed into — project, tag, and date —
+which is why `createTodo` takes a `CaptureContext` rather than reading
+`query`. There are two lists on screen at once now that the menu bar has a
+scope of its own, and reading the window's meant a task typed into today's
+popover could land in the window's project with no date, appearing in neither.
+
+Within a day the agenda orders all-day work by `sortOrder`, not title. Title
+was a convenient total order and read as arbitrary from the outside: a task
+added from the menu bar went wherever its first character fell. Both nil-nil
+and equal-start comparisons fall through to `id`, because Swift's sort is not
+stable and rows sharing a value would otherwise swap on a redraw.
+
 Two invariants live in `TodoRepository`, so every path — drag, AI, quick
 capture, undo — maintains them without call-site logic:
 

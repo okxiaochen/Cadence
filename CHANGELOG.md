@@ -20,6 +20,15 @@ it is empty, and turns it into the version's section on the way out.
   what is still open, and the count in the menu bar itself all go on reporting
   today, because those are the things you put a clock in the menu bar for.
 
+- **A task added from the menu bar now lands where you added it.** Two things
+  were wrong. It inherited whichever list the *main window* was on, so one
+  typed into today's popover while the window sat on a project got that project
+  and no date — which left it out of the agenda and out of the list you were
+  looking at, both. And tasks with no time on them were ordered by title, so
+  even when it did appear it went wherever its first letter fell. The composer
+  now files into the list the popover itself is showing, and work without a
+  time keeps the order you put it in, newest last.
+
 ## 0.12.0 — 2026-12-15
 
 - **New tags can be made where you need them.** The task panel used to offer

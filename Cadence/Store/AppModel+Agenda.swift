@@ -178,6 +178,32 @@ extension AppModel {
         }
     }
 
+    /// What a task typed into the menu bar's own composer should inherit.
+    ///
+    /// The popover has a list of its own now, and the thing you add to a list
+    /// has to land in it: adding to a project from here files it there, adding
+    /// to Today dates it today. Before this it inherited the *window's* list,
+    /// so a task added from the agenda while the window sat on a project got
+    /// that project and no date, and showed up in neither place.
+    var menuBarCaptureContext: CaptureContext {
+        let selection: SidebarSelection
+        switch menuBarScope {
+        case .agenda: selection = .smart(.today)
+        case .list(let scoped): selection = scoped
+        }
+
+        var context = CaptureContext(dueAt: AppModel.defaultDate(for: selection))
+        switch selection {
+        case .project(let id):
+            context.projectID = id
+        case .tag(let id):
+            if let tag = tags.first(where: { $0.id == id }) { context.tagNames = [tag.name] }
+        case .smart:
+            break
+        }
+        return context
+    }
+
     /// A project or tag can be deleted while the menu bar is pointed at it,
     /// and a popover showing an empty list with a dead name on it is a worse
     /// answer than going back to the agenda.
