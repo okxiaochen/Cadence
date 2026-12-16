@@ -13,8 +13,6 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
-## Unreleased
-
 - **The menu bar follows the list you picked — header and count both.**
   Pointing the popover at a project left everything above it still reporting
   today: the line above the list said "3 still open" about today's three, and
