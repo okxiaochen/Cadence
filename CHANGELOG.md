@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.13.0 — 2026-12-15
+
 - **The menu bar can show a project or a tag, not just today.** There is now a
   switcher in the top right of the popover: pick a project, a tag, or Upcoming,
   Anytime and Stalled, and the list below follows. It stays where you put it
