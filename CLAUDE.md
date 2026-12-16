@@ -296,6 +296,17 @@ nothing and nothing asks again, so the controller re-syncs on
 `didBecomeActive`: the URL handler and the menu bar both ask for a task
 *before* bringing the app forward.
 
+Clicking outside the detail panel closes it, and that is done with an
+`NSEvent` local monitor rather than from the views. The view that would have
+to report "you clicked the empty part of the list" is a SwiftUI `List`, which
+keeps its background clicks to itself — a 120pt strip of our own at the bottom
+of it was tried first and never saw one. The monitor does not need to know
+where the click landed: `AppModel.clickOutsideClosesPanel` asks what the click
+*changed*, and a click that neither re-points the panel at another task nor
+asks for one explicitly is what clicking away is. The request counter is in
+that rule so double-clicking the task already shown keeps it open rather than
+closing it on the second click.
+
 The detail panel follows `selection` while it is open, and only then —
 `AppModel.inspect(_:)` is the explicit ask (double-click, ⌘I, a link) and bare
 `inspectedID` assignment is the follow. Opening on the first single click was

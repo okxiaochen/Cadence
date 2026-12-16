@@ -25,6 +25,8 @@ final class TaskDetailPanelController: NSObject, NSWindowDelegate {
         // URL handler and the menu bar both ask for a task and *then* bring
         // the app forward. Without this the panel was asked for while it could
         // not appear, and nothing asked again — it simply never opened.
+        watchClicksOutside()
+
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,
             object: nil,
@@ -34,13 +36,55 @@ final class TaskDetailPanelController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// Written once in `init` and read once in `deinit`, so reaching it from a
-    /// nonisolated `deinit` is safe.
+    /// Written once in `init` and read once in `deinit`, so reaching them from
+    /// a nonisolated `deinit` is safe.
     private nonisolated(unsafe) var activationObserver: (any NSObjectProtocol)?
+    private nonisolated(unsafe) var clickMonitor: Any?
 
     deinit {
         if let activationObserver {
             NotificationCenter.default.removeObserver(activationObserver)
+        }
+        if let clickMonitor {
+            NSEvent.removeMonitor(clickMonitor)
+        }
+    }
+
+    /// Clicking anywhere outside the panel puts it away, unless the click was
+    /// about a task.
+    ///
+    /// Watching the clicks rather than the views because the view that needs
+    /// to report "you clicked the empty part of the list" is a SwiftUI `List`,
+    /// which keeps its background clicks to itself — a strip of our own at the
+    /// bottom of it was tried and never saw one. An event monitor does not
+    /// need to know where the click landed: `clickOutsideClosesPanel` asks
+    /// what the click *changed*, and a click that neither re-points the panel
+    /// nor asks for a task is what clicking away is.
+    private func watchClicksOutside() {
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) {
+            [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, let panel = self.panel, panel.isVisible else { return event }
+                guard event.window !== panel else { return event }
+
+                let idBefore = self.model.inspectedID
+                let requestsBefore = self.model.inspectRequests
+                // After the click has been delivered: the selection it makes,
+                // and any detail it asks for, land during that delivery.
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        guard AppModel.clickOutsideClosesPanel(
+                            idBefore: idBefore,
+                            idAfter: self.model.inspectedID,
+                            requestsBefore: requestsBefore,
+                            requestsAfter: self.model.inspectRequests
+                        ) else { return }
+                        self.model.inspect(nil)
+                    }
+                }
+                return event
+            }
         }
     }
 

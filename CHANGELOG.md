@@ -26,8 +26,9 @@ it is empty, and turns it into the version's section on the way out.
   application, so a task's notes sat over whatever you had switched to, and
   minimising the window left it behind on an empty desktop with no way to
   dismiss it. It now goes to the Dock with the window it came from and sits
-  behind other apps like any ordinary window. Clicking the empty space below
-  the last task puts it away, which is what that was always meant to do.
+  behind other apps like any ordinary window. Clicking anywhere outside it
+  puts it away — the empty part of the list, the calendar, the sidebar — while
+  clicking another task moves it to that task instead.
 
 ## 0.13.0 — 2026-12-15
 

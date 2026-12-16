@@ -109,6 +109,27 @@ final class AppModel {
     /// would make arrowing down a list a moving target.
     private(set) var inspectRequests = 0
 
+    /// Whether a click that landed outside the detail panel should put it
+    /// away.
+    ///
+    /// Stated as a function of what the click *did*, not where it landed,
+    /// because where it landed is the one thing we cannot find out: the List
+    /// keeps its own background clicks, so "you clicked the empty part"
+    /// reaches no code of ours. What does reach us is the result — the click
+    /// either re-pointed the panel at another task, or explicitly asked for
+    /// one, or it did neither, and doing neither is what clicking away *is*.
+    nonisolated static func clickOutsideClosesPanel(
+        idBefore: String?,
+        idAfter: String?,
+        requestsBefore: Int,
+        requestsAfter: Int
+    ) -> Bool {
+        guard idAfter != nil else { return false }
+        if idAfter != idBefore { return false }
+        if requestsAfter != requestsBefore { return false }
+        return true
+    }
+
     /// Open detail for a task, or close it with nil.
     func inspect(_ id: String?) {
         inspectRequests += 1
