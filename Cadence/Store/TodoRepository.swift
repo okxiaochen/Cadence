@@ -211,6 +211,19 @@ enum TodoRepository {
         }
     }
 
+    /// Completes a task and whatever is left open underneath it.
+    static func complete(_ db: Database, id: String, now: Date = Date()) throws {
+        try setStatus(db, id: id, status: .done, now: now)
+        let children = try Todo.fetchAll(
+            db,
+            sql: "SELECT * FROM task WHERE parentID = ? AND status NOT IN ('done', 'cancelled')",
+            arguments: [id]
+        )
+        for child in children {
+            try setStatus(db, id: child.id, status: .done, now: now)
+        }
+    }
+
     static func setTags(_ db: Database, taskID: String, tagIDs: [String]) throws {
         try db.execute(sql: "DELETE FROM task_tag WHERE taskID = ?", arguments: [taskID])
         for tagID in Set(tagIDs) {

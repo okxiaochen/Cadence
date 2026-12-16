@@ -32,6 +32,9 @@
 	<!-- M2: EventKit busy overlay -->
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Cadence shows your existing calendar events as busy time so you can plan around them.</string>
+	<!-- Mirroring open tasks to a "Cadence" list in Reminders -->
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Cadence keeps your open tasks in a “Cadence” list in Reminders, so they reach your iPhone and Watch, and completes a task when you tick it off there.</string>
 	<!-- Scripting entry point: `open "cadence://add?title=..."`, so Raycast, a
 	     shell alias or a git hook can file a task without the app being front. -->
 	<key>CFBundleURLTypes</key>

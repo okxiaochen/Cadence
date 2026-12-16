@@ -13,6 +13,15 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Your tasks can now live in Apple Reminders too.** Switch it on in
+  Settings › Calendar and Cadence keeps a "Cadence" list in Reminders with
+  every open task — due on its day, or at its time if it is on the calendar —
+  so they reach your iPhone and Watch. Tick one off there and it is completed
+  here. Add a reminder to that list — typed, or said to Siri — and it turns up
+  as a new task in your Inbox, or on the calendar if you gave it a time. ⌘Z
+  takes either back. Everything else is still edited in Cadence: a change made
+  to a task in Reminders is put back on the next sync.
+
 ## 0.11.1 — 2026-12-07
 
 - **Update checks no longer run into GitHub's rate limit.** "GitHub is

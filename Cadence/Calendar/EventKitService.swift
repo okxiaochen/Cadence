@@ -35,6 +35,11 @@ final class EventKitService {
     /// Our own published calendar, excluded from the busy overlay.
     var managedCalendarID: String?
 
+    /// Called on every change to the system store, events and reminders
+    /// alike — including the ones our own syncs make, so whatever listens has
+    /// to be idempotent.
+    @ObservationIgnored var onStoreChanged: (() -> Void)?
+
     private(set) var access: Access = .unknown
     private(set) var events: [BusyEvent] = []
     private(set) var sources: [CalendarSource] = []
@@ -52,7 +57,10 @@ final class EventKitService {
             object: store,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.reload() }
+            Task { @MainActor in
+                self?.reload()
+                self?.onStoreChanged?()
+            }
         }
     }
 

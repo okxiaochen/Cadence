@@ -95,6 +95,7 @@ struct RootView: View {
         .onAppear {
             model.undoManager = undoManager
             model.publishToCalendar()
+            model.scheduleRemindersSync()
         }
         // Reminders are rebuilt from the agenda whenever it changes, so a
         // rescheduled block can never leave a stale alert behind.

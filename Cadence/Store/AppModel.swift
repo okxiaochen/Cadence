@@ -137,6 +137,7 @@ final class AppModel {
 
     let eventKit = EventKitService()
     private(set) var calendarSync: CalendarSyncService!
+    private(set) var remindersSync: RemindersSyncService!
 
     // MARK: - Derived
 
@@ -168,6 +169,7 @@ final class AppModel {
     var sleepObserver: (any NSObjectProtocol)?
     var wakeObserver: (any NSObjectProtocol)?
     private var publishTask: Task<Void, Never>?
+    var remindersTask: Task<Void, Never>?
     private var clockTask: Task<Void, Never>?
     /// The day the agenda window was built for, so it can be rebuilt at midnight.
     var agendaAnchorDay: Date = Calendar.current.startOfDay(for: Date())
@@ -176,6 +178,10 @@ final class AppModel {
         self.database = database
         self.calendarSync = CalendarSyncService(store: eventKit.store, database: database)
         eventKit.managedCalendarID = calendarSync.managedCalendarID
+        self.remindersSync = RemindersSyncService(store: eventKit.store, database: database)
+        // A tick on the phone arrives as a store change, with nothing in the
+        // app having happened.
+        eventKit.onStoreChanged = { [weak self] in self?.scheduleRemindersSync() }
         // The list you left the app on keeps how you had it arranged.
         isApplyingViewOptions = true
         query.showsOverdue = Preferences.shared.showsOverdue
@@ -321,18 +327,10 @@ final class AppModel {
     func toggleCompleted(_ id: String) {
         mutate("Complete Task", affecting: [id]) { db in
             guard let todo = try TodoRepository.fetch(db, id: id) else { return }
-            let next: TodoStatus = todo.isCompleted ? .todo : .done
-            try TodoRepository.setStatus(db, id: id, status: next)
-            // Completing a parent completes whatever is left underneath it.
-            if next == .done {
-                let children = try Todo.fetchAll(
-                    db,
-                    sql: "SELECT * FROM task WHERE parentID = ? AND status NOT IN ('done', 'cancelled')",
-                    arguments: [id]
-                )
-                for child in children {
-                    try TodoRepository.setStatus(db, id: child.id, status: .done)
-                }
+            if todo.isCompleted {
+                try TodoRepository.setStatus(db, id: id, status: .todo)
+            } else {
+                try TodoRepository.complete(db, id: id)
             }
         }
     }
@@ -650,6 +648,7 @@ final class AppModel {
             guard !Task.isCancelled else { return }
             self?.publishToCalendar()
         }
+        scheduleRemindersSync()
     }
 
     func write(_ work: (Database) throws -> Void) {

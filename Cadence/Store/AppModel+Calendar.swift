@@ -220,3 +220,76 @@ private struct CalendarSnapshot: Equatable {
     var unscheduled: [TodoDetail]
     var due: [TodoDetail]
 }
+
+// MARK: - Apple Reminders
+
+extension AppModel {
+
+    /// Coalesced like the calendar publish: a burst of edits, or the burst of
+    /// store-changed notifications our own writes cause, makes one pass.
+    func scheduleRemindersSync() {
+        guard remindersSync.isEnabled else { return }
+        remindersTask?.cancel()
+        remindersTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.syncReminders()
+        }
+    }
+
+    func syncReminders() async {
+        await remindersSync.reconcile(.init(
+            complete: { [weak self] ids in self?.completeFromReminders(ids) },
+            capture: { [weak self] items in self?.captureFromReminders(items) ?? [] }
+        ))
+        if let error = remindersSync.lastError { errorMessage = error }
+    }
+
+    /// Ticks made in Reminders, as one undo step — so a tick on the phone you
+    /// did not mean can be taken back here like any other.
+    func completeFromReminders(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        mutate(ids.count == 1 ? "Complete in Reminders" : "Complete \(ids.count) in Reminders", affecting: ids) { db in
+            for id in ids { try TodoRepository.complete(db, id: id) }
+        }
+    }
+
+    /// Reminders typed into the Cadence list, as new tasks — one undo step for
+    /// the batch.
+    ///
+    /// Not through `createTodo`, which files a task into whatever list is on
+    /// screen: something typed on a phone has nothing to do with the project
+    /// the Mac happened to be showing. Untimed ones land in the inbox, since
+    /// nobody has triaged them; one with a time is already on the calendar,
+    /// and a task on the calendar is not untriaged.
+    @discardableResult
+    func captureFromReminders(_ items: [CapturedReminder]) -> [String] {
+        guard !items.isEmpty else { return [] }
+        let estimate = Preferences.shared.defaultEstimateMinutes
+        let todos = items.map { item in
+            Todo(
+                title: item.title,
+                notes: item.notes,
+                status: item.scheduledAt == nil ? .inbox : .todo,
+                priority: item.priority,
+                dueAt: item.dueDay
+            )
+        }
+        mutate(
+            items.count == 1 ? "Add from Reminders" : "Add \(items.count) from Reminders",
+            affecting: todos.map(\.id)
+        ) { db in
+            for (todo, item) in zip(todos, items) {
+                _ = try TodoRepository.insert(db, todo, tagIDs: [])
+                if let start = item.scheduledAt {
+                    try TodoRepository.insertBlock(db, TimeBlock(
+                        taskID: todo.id,
+                        startAt: start,
+                        endAt: start.addingTimeInterval(TimeInterval(estimate * 60))
+                    ))
+                }
+            }
+        }
+        return todos.map(\.id)
+    }
+}

@@ -218,7 +218,14 @@ finds it far faster than reading the code.
   under `eval` — see `docs/AI-INTEGRATION.md` §7 for why each part is needed.
 - `Calendar/` — EventKit. Read as busy time; published to a dedicated calendar
   that **cannot be made read-only** (no such API), so the database wins and
-  every reconcile overwrites.
+  every reconcile overwrites. `RemindersSyncService` mirrors open tasks to a
+  "Cadence" Reminders list the same way, with two things read back: a tick
+  completes the task, and a reminder typed into the list becomes a new task
+  (and then that task's mirror, rather than being deleted). A ticked reminder on an open task is ambiguous (ticked
+  there, or reopened here), so the set of tasks the last push left unticked is
+  remembered to tell the two apart — see `ReminderMirror.completedElsewhere`.
+  Reminders are matched by their `cadence://show?id=` URL, falling back to a
+  remembered identifier; one with neither was typed by hand and is captured.
 
 **There is no desktop companion.** The floating cat window, its saved questions
 with cadences, and the break/stand/water nudges were removed in 0.11.0: it was

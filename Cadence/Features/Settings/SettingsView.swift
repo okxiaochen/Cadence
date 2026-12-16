@@ -232,9 +232,70 @@ private struct CalendarSettings: View {
                     }
                 }
             }
+
+            RemindersSection()
         }
         .formStyle(.grouped)
         .onAppear { model.eventKit.loadSources() }
+    }
+}
+
+private struct RemindersSection: View {
+    @Environment(AppModel.self) private var model
+
+    private var sync: RemindersSyncService { model.remindersSync }
+
+    var body: some View {
+        Section("Apple Reminders") {
+            Toggle("Keep open tasks in a “Cadence” list", isOn: Binding(
+                get: { sync.isEnabled },
+                set: { enabled in
+                    guard enabled else {
+                        sync.isEnabled = false
+                        return
+                    }
+                    Task {
+                        if sync.access == .unknown { await sync.requestAccess() }
+                        guard sync.access == .authorized else { return }
+                        sync.isEnabled = true
+                        await model.syncReminders()
+                    }
+                }
+            ))
+            .disabled(sync.access == .denied)
+
+            if sync.access == .denied {
+                Text("Reminders access is denied. Enable it in System Settings › Privacy & Security › Reminders.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Puts your tasks on your iPhone and Watch. Ticking one off there "
+                     + "completes it here, and anything you add to the list becomes a "
+                     + "new task in your Inbox — ⌘Z takes either back. Other changes "
+                     + "made in Reminders are overwritten on the next sync.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if sync.isEnabled {
+                HStack {
+                    Button("Sync Now") { Task { await model.syncReminders() } }
+                        .controlSize(.small)
+                    if let synced = sync.lastSyncedAt {
+                        Text("last synced \(Format.time(synced))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Remove List", role: .destructive) {
+                        sync.isEnabled = false
+                        try? sync.removeManagedList()
+                    }
+                    .controlSize(.small)
+                }
+            }
+        }
+        .onAppear { sync.refreshAuthorization() }
     }
 }
 
