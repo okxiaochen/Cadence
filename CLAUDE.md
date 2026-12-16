@@ -261,6 +261,15 @@ closed in the morning. It also records *this bundle's path*: switching it on
 from a Debug build registers DerivedData, which keeps working until that copy
 is deleted and then fails silently — hence the location warning in the panel.
 
+The menu bar popover's header describes whatever list the scope switcher is
+pointed at, and the status item's badge does not — it stays on today. The
+split is the point: the badge is the only part visible with the popover shut,
+so it has to keep meaning one thing, while a count sitting directly above a
+project's list has to be about that project. The header's agenda wording
+("Now", "Up next") says nothing about a project, most of which has no time on
+it, so the scoped header answers how much is in there and how much is late
+instead.
+
 `Preferences.showsOverdue` is one flag across three surfaces: the Today list,
 the menu bar agenda, and the counts both carry. Each applies its own reading of
 "late" — the menu bar also puts away a block that ran out earlier today, the

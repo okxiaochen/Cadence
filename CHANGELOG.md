@@ -13,6 +13,17 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## Unreleased
+
+- **The menu bar's header now describes the list you picked.** Pointing the
+  popover at a project left the line above it still reporting today, so "3
+  still open" meant today's three while a project sat underneath — a number
+  directly above a list it did not describe. A project or tag now gets its own
+  count, and how much of it is late. The number in the menu bar itself still
+  reports today on purpose: it is the one thing you can see with the popover
+  shut, and it should not quietly mean something else because of a list you
+  chose last week.
+
 ## 0.13.0 — 2026-12-15
 
 - **The menu bar can show a project or a tag, not just today.** There is now a

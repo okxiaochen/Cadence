@@ -167,13 +167,18 @@ struct MenuBarView: View {
         }
     }
 
-    /// The header stays about *today* whatever list is below it.
+    /// The header describes whatever list is below it.
     ///
-    /// Deliberate: "Now", "Up next" and "3 still open today" are the standing
-    /// facts the menu bar exists for, and they do not stop being true because
-    /// you pointed the list at a project. The status item's count is built
-    /// from the same place for the same reason — a badge that followed a
-    /// browsing choice would be reporting a number nobody asked it for.
+    /// Pointed at the agenda it is about today: "Now", "Up next", how much is
+    /// still open. Pointed at a project or a tag it is about *that*, because
+    /// a count sitting directly above a list it does not describe is worse
+    /// than no count — switching to a project and reading "3 still open" gave
+    /// you today's three and no way to tell.
+    ///
+    /// The status item's own number does not follow, and that is still
+    /// deliberate: it is the one thing visible with the popover closed, and a
+    /// badge that meant something different because of a browsing choice made
+    /// last week stops being a fact about your day.
     @ViewBuilder
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -224,6 +229,29 @@ struct MenuBarView: View {
 
     @ViewBuilder
     private var headerFocus: some View {
+        Group {
+            if case .list = model.menuBarScope {
+                scopeSummary
+            } else {
+                agendaFocus
+            }
+        }
+    }
+
+    /// How much is in the list below, and how much of it is late.
+    private var scopeSummary: some View {
+        let summary = model.menuBarScopeSummary(now: now)
+        return self.summary(
+            summary.text,
+            symbol: summary.isEmpty
+                ? "tray"
+                : (summary.late > 0 ? "clock.badge.exclamationmark" : "circle.dashed"),
+            tint: summary.isEmpty ? .secondary : (summary.late > 0 ? .orange : .secondary)
+        )
+    }
+
+    @ViewBuilder
+    private var agendaFocus: some View {
         Group {
             switch model.agendaFocus(now: now) {
             case .underway(let item):

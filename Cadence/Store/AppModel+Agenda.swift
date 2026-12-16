@@ -222,6 +222,48 @@ extension AppModel {
 
     /// Rows for the chosen list, in the order the eye wants them.
     func menuBarScopedRows() -> [TodoDetail] { menuBarRows.sortedForMenuBar() }
+
+    /// What the header says when the popover is pointed at a list rather than
+    /// the agenda.
+    ///
+    /// It used to go on reporting today whatever was below it, which left a
+    /// number sitting directly above a list it did not describe: switch to a
+    /// project and "3 still open" still meant today's three. "Now" and "Up
+    /// next" have nothing to say about a project — most of it has no time on
+    /// it — so the header answers the question the list raises instead: how
+    /// much is in here, and how much of it is late.
+    func menuBarScopeSummary(now: Date = Date(), calendar: Calendar = .current) -> ScopeSummary {
+        ScopeSummary(rows: menuBarRows, now: now, calendar: calendar)
+    }
+
+    /// Pure, so what the header says can be tested without a database or the
+    /// person's own menu bar setting.
+    struct ScopeSummary: Equatable {
+        var total: Int
+        var late: Int
+
+        init(total: Int, late: Int) {
+            self.total = total
+            self.late = late
+        }
+
+        init(rows: [TodoDetail], now: Date = Date(), calendar: Calendar = .current) {
+            let today = calendar.startOfDay(for: now)
+            total = rows.count
+            late = rows.filter { detail in
+                guard let date = detail.menuBarSortDate else { return false }
+                return calendar.startOfDay(for: date) < today
+            }.count
+        }
+
+        var text: String {
+            guard total > 0 else { return "Nothing here" }
+            let open = total == 1 ? "1 open" : "\(total) open"
+            return late > 0 ? "\(open) · \(late) late" : open
+        }
+
+        var isEmpty: Bool { total == 0 }
+    }
 }
 
 extension Array where Element == TodoDetail {

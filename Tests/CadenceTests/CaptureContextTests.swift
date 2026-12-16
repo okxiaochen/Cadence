@@ -130,7 +130,11 @@ final class CaptureContextTests: XCTestCase {
         }
         model.query.selection = .project(project.id)
 
-        let today = calendar.startOfDay(for: Date())
+        // `Calendar.current`, not the fixed UTC one this suite uses for its
+        // own dates: the builder below is handed `.current`, and mixing the
+        // two put the task on the wrong side of midnight — which the suite
+        // caught for real, hours after the test was written.
+        let today = Calendar.current.startOfDay(for: Date())
         // Inserted against the alphabet, so the two orderings cannot agree.
         for title in ["zebra", "carrots", "aardvark"] {
             _ = model.createTodo(title: title, context: CaptureContext(dueAt: today))

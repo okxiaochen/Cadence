@@ -132,4 +132,52 @@ final class MenuBarScopeTests: XCTestCase {
 
         XCTAssertEqual(rows.map(\.todo.title), ["First", "Second", "Third"])
     }
+
+    // MARK: - What the header says about the list below it
+
+    private func summary(_ rows: [TodoDetail]) -> AppModel.ScopeSummary {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return AppModel.ScopeSummary(rows: rows, now: day(15), calendar: calendar)
+    }
+
+    func testTheHeaderCountsTheListItIsPointedAt() {
+        let result = summary([detail("one"), detail("two"), detail("three")])
+        XCTAssertEqual(result.total, 3)
+        XCTAssertEqual(result.text, "3 open")
+    }
+
+    func testOneTaskIsNotSaidInThePlural() {
+        XCTAssertEqual(summary([detail("alone")]).text, "1 open")
+    }
+
+    func testAnEmptyListSaysSoRatherThanZero() {
+        let result = summary([])
+        XCTAssertTrue(result.isEmpty)
+        XCTAssertEqual(result.text, "Nothing here")
+    }
+
+    func testLateWorkIsCalledOutWithoutHidingTheTotal() {
+        // A project's late work is still its work, so it stays in the count
+        // and is named beside it rather than instead of it.
+        let result = summary([
+            detail("overdue", due: day(10)),
+            detail("also overdue", block: day(11)),
+            detail("due later", due: day(20)),
+            detail("no date at all")
+        ])
+        XCTAssertEqual(result.total, 4)
+        XCTAssertEqual(result.late, 2)
+        XCTAssertEqual(result.text, "4 open · 2 late")
+    }
+
+    func testTodaysWorkIsNotLateYet() {
+        let result = summary([detail("due today", due: day(15))])
+        XCTAssertEqual(result.late, 0)
+        XCTAssertEqual(result.text, "1 open")
+    }
+
+    func testABlockCountsAsTheDateWhenThereIsNoDueDate() {
+        XCTAssertEqual(summary([detail("blocked last week", block: day(8))]).late, 1)
+    }
 }
