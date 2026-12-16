@@ -201,7 +201,7 @@ extension NotificationService: UNUserNotificationCenterDelegate {
                 model.snooze(taskID: taskID, byMinutes: 10)
             default:
                 // Tapping the body opens the task.
-                model.inspectedID = taskID
+                model.inspect(taskID)
                 NSApp.activate(ignoringOtherApps: true)
             }
         }

@@ -46,7 +46,7 @@ struct TodoRowView: View {
         // drag source and the List's own selection gesture, and a plain tap
         // gesture loses the arbitration to them.
         .simultaneousGesture(
-            TapGesture(count: 2).onEnded { model.inspectedID = todo.id }
+            TapGesture(count: 2).onEnded { model.inspect(todo.id) }
         )
         .todoDragSource(todo.id)
         .onHover { isHovering = $0 }
@@ -226,7 +226,7 @@ struct TodoRowView: View {
             }
 
             Button {
-                model.inspectedID = todo.id
+                model.inspect(todo.id)
             } label: {
                 Image(systemName: "info.circle")
                     .font(.system(size: 12))

@@ -75,11 +75,44 @@ final class AppModel {
 
     /// Selected task ids. Multi-select drives the bulk actions in the
     /// context menu.
-    var selection: Set<String> = []
+    ///
+    /// While the detail panel is open it follows this, so the second click
+    /// that used to be needed to open detail is only needed once: after that a
+    /// single click re-points the panel you are already looking at. Opening on
+    /// the *first* single click was the obvious reading of the complaint and
+    /// is the wrong fix — a single click is also how you select a row to drag,
+    /// to complete, or to arrow through, and every one of those would throw a
+    /// window at you.
+    var selection: Set<String> = [] {
+        didSet {
+            guard oldValue != selection, inspectedID != nil else { return }
+            // Clicking empty space clears the selection, and a panel about
+            // nothing should not stay up — that is the other half of "I have
+            // to close it by hand".
+            guard selection.count == 1, let followed = selection.first else {
+                if selection.isEmpty { inspectedID = nil }
+                return
+            }
+            inspectedID = followed
+        }
+    }
 
-    /// The task whose floating detail popover is open, if any.
+    /// The task whose floating detail panel is open, if any.
     var inspectedID: String? {
         didSet { if oldValue != inspectedID { restartInspectedProgressObservation() } }
+    }
+
+    /// Bumped every time detail is *asked for* — a double-click, ⌘I, a
+    /// `cadence://` link — as opposed to the panel quietly following your
+    /// selection. The panel repositions itself for a request and stays where
+    /// it is while following: one that slid to the pointer on every click
+    /// would make arrowing down a list a moving target.
+    private(set) var inspectRequests = 0
+
+    /// Open detail for a task, or close it with nil.
+    func inspect(_ id: String?) {
+        inspectRequests += 1
+        inspectedID = id
     }
 
     /// The inspected task's timeline. Observed rather than read once, so the
@@ -620,9 +653,13 @@ final class AppModel {
     }
 
     @discardableResult
-    func createTag(name: String) -> String? {
+    func createTag(name: String, colorHex: String? = nil) -> String? {
         var created: String?
-        write { db in created = try CatalogRepository.findOrCreateTag(db, named: name).id }
+        write { db in
+            created = try CatalogRepository
+                .findOrCreateTag(db, named: name, colorHex: colorHex)
+                .id
+        }
         return created
     }
 

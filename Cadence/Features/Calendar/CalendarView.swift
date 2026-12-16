@@ -228,7 +228,7 @@ struct CalendarView: View {
         .offset(x: rect.minX, y: rect.minY)
         .onTapGesture { model.selectedBlockID = positioned.id }
         .simultaneousGesture(
-            TapGesture(count: 2).onEnded { model.inspectedID = positioned.block.todo.id }
+            TapGesture(count: 2).onEnded { model.inspect(positioned.block.todo.id) }
         )
         .gesture(blockGesture(positioned, geometry: geometry, rect: rect))
         .onContinuousHover { phase in
@@ -243,7 +243,7 @@ struct CalendarView: View {
             }
         }
         .contextMenu {
-            Button("Show Details…") { model.inspectedID = positioned.block.todo.id }
+            Button("Show Details…") { model.inspect(positioned.block.todo.id) }
             Button(model.isTiming(positioned.block.todo.id) ? "Stop Timer" : "Start Timer") {
                 model.toggleTimer(for: positioned.block.todo.id)
             }
@@ -288,9 +288,9 @@ struct CalendarView: View {
         )
         .frame(width: rect.width, alignment: .top)
         .offset(x: rect.minX, y: rect.minY)
-        .onTapGesture { model.inspectedID = session.todo.id }
+        .onTapGesture { model.inspect(session.todo.id) }
         .contextMenu {
-            Button("Show Details…") { model.inspectedID = session.todo.id }
+            Button("Show Details…") { model.inspect(session.todo.id) }
             if session.entry.isRunning {
                 Button("Stop Timer") { model.stopTimer(for: session.todo.id) }
             }
@@ -583,7 +583,7 @@ private struct DayHeader: View {
                     in: RoundedRectangle(cornerRadius: 3)
                 )
                 .contentShape(Rectangle())
-                .onTapGesture { model.inspectedID = detail.id }
+                .onTapGesture { model.inspect(detail.id) }
                 .help("Due today — \(detail.todo.title)")
             }
         }

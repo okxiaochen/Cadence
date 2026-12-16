@@ -95,7 +95,7 @@ enum URLCommandHandler {
             return false
 
         case .show(let taskID):
-            model.inspectedID = taskID
+            model.inspect(taskID)
             NSApp.activate(ignoringOtherApps: true)
             openWindow("main")
             return true

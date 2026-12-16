@@ -19,9 +19,13 @@ final class TaskDetailPanelController: NSObject, NSWindowDelegate {
         self.preferences = preferences
     }
 
-    /// The task the panel is currently placed for, so it follows you to the
-    /// next task you click instead of staying where the first one was.
-    private var placedForID: String?
+    /// The request the panel is currently placed for.
+    ///
+    /// Keyed on `inspectRequests` rather than on the task, because the panel
+    /// now follows your selection: repositioning per *task* meant it slid to
+    /// the pointer on every click, so reading down a list moved the thing you
+    /// were reading. It moves when you ask for a task and stays put otherwise.
+    private var placedForRequest: Int?
 
     func sync() {
         if model.inspectedID == nil { hide() } else { show() }
@@ -34,9 +38,9 @@ final class TaskDetailPanelController: NSObject, NSWindowDelegate {
         applyAppearance(to: panel)
         let wasVisible = panel.isVisible
 
-        if !wasVisible || placedForID != model.inspectedID {
+        if !wasVisible || placedForRequest != model.inspectRequests {
             place(panel, animated: wasVisible)
-            placedForID = model.inspectedID
+            placedForRequest = model.inspectRequests
         }
 
         if wasVisible {
@@ -187,7 +191,7 @@ final class TaskDetailPanelController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        model.inspectedID = nil
+        model.inspect(nil)
     }
 }
 
@@ -213,6 +217,11 @@ struct TaskDetailPanelView: View {
             }
         }
         .frame(minWidth: 340, minHeight: 420)
+        // Escape closes it, the way it closes any other transient surface.
+        // Without this the only way out was the close button, which is the
+        // whole of "I have to put it away by hand" when the panel is a step
+        // in editing rather than something you meant to keep open.
+        .onExitCommand { model.inspect(nil) }
         // The same treatment the main window gets, from the same setting, so
         // the panel is part of the app rather than a stock grey utility box.
         // `windowBackground` reaches the panel itself and makes it non-opaque,

@@ -8,6 +8,11 @@ struct SidebarView: View {
     @State private var newProjectColor = Palette.defaultProjectColor
     @State private var renamingProject: Project?
 
+    @State private var isAddingTag = false
+    @State private var newTagName = ""
+    @State private var newTagColor = Palette.defaultProjectColor
+    @State private var renamingTag: Tag?
+
     var body: some View {
         @Bindable var model = model
 
@@ -62,30 +67,48 @@ struct SidebarView: View {
                 .buttonStyle(.plain)
             }
 
-            if !model.tags.isEmpty {
-                Section {
-                    sidebarHeading("Tags")
+            // Shown even with no tags yet, and carrying the same three
+            // actions as Projects. Hiding the section until a tag existed
+            // meant the one place you would look to make your first one was
+            // also the one place that did not admit tags were a thing.
+            Section {
+                sidebarHeading("Tags")
 
-                    ForEach(model.tags) { tag in
-                        SidebarRow(
-                            title: "#\(tag.name)",
-                            colorHex: tag.colorHex,
-                            count: model.tagCounts[tag.id] ?? 0
-                        )
-                        .tag(SidebarSelection.tag(tag.id))
-                        .dropTarget(.tag(tag.id))
-                        .contextMenu {
-                            Button("Delete", role: .destructive) { model.deleteTag(id: tag.id) }
-                        }
+                ForEach(model.tags) { tag in
+                    SidebarRow(
+                        title: "#\(tag.name)",
+                        colorHex: tag.colorHex,
+                        count: model.tagCounts[tag.id] ?? 0
+                    )
+                    .tag(SidebarSelection.tag(tag.id))
+                    .dropTarget(.tag(tag.id))
+                    .contextMenu {
+                        Button("Rename…") { renamingTag = tag }
+                        Button("Delete", role: .destructive) { model.deleteTag(id: tag.id) }
                     }
                 }
+
+                Button {
+                    isAddingTag = true
+                } label: {
+                    HStack(spacing: Metrics.snug) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .medium))
+                            .frame(width: 16)
+                        Text("New Tag")
+                        Spacer()
+                    }
+                    .foregroundStyle(.tertiaryText)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
         .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
         .sheet(isPresented: $isAddingProject) {
-            ProjectEditor(
+            CatalogEditor(
                 title: "New Project",
                 name: $newProjectName,
                 colorHex: $newProjectColor
@@ -96,14 +119,38 @@ struct SidebarView: View {
             }
         }
         .sheet(item: $renamingProject) { project in
-            RenameProjectSheet(project: project) { updated in model.update(updated) }
+            RenameSheet(title: "Rename Project", name: project.name, colorHex: project.colorHex) {
+                var updated = project
+                updated.name = $0
+                updated.colorHex = $1
+                model.update(updated)
+            }
+        }
+        .sheet(isPresented: $isAddingTag) {
+            CatalogEditor(
+                title: "New Tag",
+                name: $newTagName,
+                colorHex: $newTagColor
+            ) {
+                model.createTag(name: newTagName, colorHex: newTagColor)
+                newTagName = ""
+                newTagColor = Palette.defaultProjectColor
+            }
+        }
+        .sheet(item: $renamingTag) { tag in
+            RenameSheet(title: "Rename Tag", name: tag.name, colorHex: tag.colorHex) {
+                var updated = tag
+                updated.name = $0
+                updated.colorHex = $1
+                model.update(updated)
+            }
         }
     }
 }
 
 // MARK: - Editors
 
-private struct ProjectEditor: View {
+private struct CatalogEditor: View {
     var title: String
     @Binding var name: String
     @Binding var colorHex: String
@@ -141,23 +188,28 @@ private struct ProjectEditor: View {
     }
 }
 
-private struct RenameProjectSheet: View {
-    @State var project: Project
-    var onSave: (Project) -> Void
+/// Renaming either a project or a tag: same two fields, same two buttons.
+private struct RenameSheet: View {
+    var title: String
+    @State var name: String
+    @State var colorHex: String
+    var onSave: (String, String) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Rename Project").font(.headline)
-            TextField("Name", text: $project.name)
+            Text(title).font(.headline)
+            TextField("Name", text: $name)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(save)
-            SwatchPicker(selection: $project.colorHex)
+            SwatchPicker(selection: $colorHex)
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save", action: save).keyboardShortcut(.defaultAction)
+                Button("Save", action: save)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .padding(20)
@@ -165,7 +217,9 @@ private struct RenameProjectSheet: View {
     }
 
     private func save() {
-        onSave(project)
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        onSave(trimmed, colorHex)
         dismiss()
     }
 }

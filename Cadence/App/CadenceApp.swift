@@ -211,7 +211,7 @@ struct CadenceApp: App {
             .disabled(model.selection.isEmpty)
 
             Button("Show Details") {
-                model.inspectedID = model.selection.first
+                model.inspect(model.selection.first)
             }
             .keyboardShortcut("i", modifiers: .command)
             .disabled(model.selection.count != 1)

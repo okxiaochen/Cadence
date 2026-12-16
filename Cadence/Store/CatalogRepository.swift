@@ -50,7 +50,15 @@ enum CatalogRepository {
 
     /// Case-insensitive lookup, creating the tag if it does not exist. This is
     /// what quick capture's `#tag` token and the AI's `tagNames` both go through.
-    static func findOrCreateTag(_ db: Database, named name: String) throws -> Tag {
+    /// `colorHex` is the colour to use *if a tag has to be made*. Nil means
+    /// pick the next one in the palette, which is what quick capture and the
+    /// assistant want; the sidebar's editor passes what you chose. An existing
+    /// tag is never recoloured — you asked for that tag, not for a new look.
+    static func findOrCreateTag(
+        _ db: Database,
+        named name: String,
+        colorHex: String? = nil
+    ) throws -> Tag {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw CatalogError.emptyName }
 
@@ -63,7 +71,10 @@ enum CatalogRepository {
         }
 
         let index = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM tag") ?? 0
-        let tag = Tag(name: trimmed, colorHex: Palette.choices[index % Palette.choices.count])
+        let tag = Tag(
+            name: trimmed,
+            colorHex: colorHex ?? Palette.choices[index % Palette.choices.count]
+        )
         try tag.insert(db)
         return tag
     }

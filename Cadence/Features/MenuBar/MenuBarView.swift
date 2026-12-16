@@ -510,7 +510,7 @@ private struct AgendaRow: View {
         .onTapGesture {
             // Opening the detail is more useful than opening the window on a
             // list you are only glancing at.
-            model.inspectedID = todo.id
+            model.inspect(todo.id)
             NSApp.activate(ignoringOtherApps: true)
         }
     }

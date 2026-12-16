@@ -145,7 +145,7 @@ struct TimeReportView: View {
                         .frame(width: 58, alignment: .trailing)
                 }
                 .contentShape(Rectangle())
-                .onTapGesture { model.inspectedID = row.todo.id }
+                .onTapGesture { model.inspect(row.todo.id) }
             }
         }
     }
@@ -211,7 +211,7 @@ struct TimeReportView: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { model.inspectedID = line.todo.id }
+        .onTapGesture { model.inspect(line.todo.id) }
     }
 }
 

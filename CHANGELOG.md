@@ -19,7 +19,6 @@ it is empty, and turns it into the version's section on the way out.
   until you move it. What is *above* the list does not change — "Up next",
   what is still open, and the count in the menu bar itself all go on reporting
   today, because those are the things you put a clock in the menu bar for.
-
 - **A task added from the menu bar now lands where you added it.** Two things
   were wrong. It inherited whichever list the *main window* was on, so one
   typed into today's popover while the window sat on a project got that project
@@ -28,6 +27,19 @@ it is empty, and turns it into the version's section on the way out.
   even when it did appear it went wherever its first letter fell. The composer
   now files into the list the popover itself is showing, and work without a
   time keeps the order you put it in, newest last.
+- **The detail panel follows what you click, and Escape puts it away.** It
+  used to take a click to select a task and a second one to open detail, and
+  then stayed up until you closed it by hand. Now the second click is only
+  needed once: while the panel is open, clicking any task re-points it,
+  clicking empty space closes it, and Escape closes it from the keyboard.
+  ⌘I still opens detail for the selected task. It also stays where you put it
+  while following, instead of sliding to the pointer every time.
+- **Tags can be made, renamed and deleted from the sidebar.** The Tags section
+  now carries the same three actions Projects has, and it is there before you
+  have any tags — it used to be hidden until one existed, so the place you
+  would look to make your first one was the place that said tags were not a
+  thing. Deleting a tag takes it off every task that had it and leaves the
+  tasks alone.
 
 ## 0.12.0 — 2026-12-15
 

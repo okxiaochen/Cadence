@@ -269,6 +269,16 @@ at 10:30 is hiding today. Write it through `AppModel.showsOverdue`, never
 `Preferences` directly: the list observation and the sidebar badges restart off
 `query`, and setting the preference alone leaves both stale.
 
+The detail panel follows `selection` while it is open, and only then —
+`AppModel.inspect(_:)` is the explicit ask (double-click, ⌘I, a link) and bare
+`inspectedID` assignment is the follow. Opening on the first single click was
+the obvious reading of "I have to click twice" and is the wrong fix: a single
+click is also how a row is selected to drag, complete or arrow through, so
+every one of those would throw a window at you. The panel places itself per
+*request* rather than per task (`inspectRequests`) — keyed on the task it slid
+to the pointer on every click, which moves the thing you are reading while you
+read it. Clearing the selection closes it; so does Escape.
+
 A new task inherits the list it was typed into — project, tag, and date —
 which is why `createTodo` takes a `CaptureContext` rather than reading
 `query`. There are two lists on screen at once now that the menu bar has a
