@@ -281,6 +281,21 @@ at 10:30 is hiding today. Write it through `AppModel.showsOverdue`, never
 `Preferences` directly: the list observation and the sidebar badges restart off
 `query`, and setting the preference alone leaves both stale.
 
+`TaskDetailPanelController` watches the model itself rather than being driven
+by a `.task(id:)` in the root view. It used to be, and that put a window's
+visibility in the hands of a view *inside another window*: minimise the main
+window and SwiftUI stops running the task, so nothing is left to call `hide()`
+and the panel strands itself on the desktop. It is also a child window of the
+main window, which is what makes it miniaturise and close with it, and its
+level is **`.normal`, never `.floating`** — floating outranks other
+applications, which is how task notes ended up over somebody's terminal.
+Staying above the window it belongs to is the parent relationship's job.
+
+Showing a `hidesOnDeactivate` panel while the app is in the background does
+nothing and nothing asks again, so the controller re-syncs on
+`didBecomeActive`: the URL handler and the menu bar both ask for a task
+*before* bringing the app forward.
+
 The detail panel follows `selection` while it is open, and only then —
 `AppModel.inspect(_:)` is the explicit ask (double-click, ⌘I, a link) and bare
 `inspectedID` assignment is the follow. Opening on the first single click was

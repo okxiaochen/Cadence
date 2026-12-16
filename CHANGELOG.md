@@ -22,6 +22,12 @@ it is empty, and turns it into the version's section on the way out.
   tasks sat under a badge reading 7. Both now describe the list you are
   looking at, and the header adds how much of it is late. A running timer
   still takes the menu bar over, as before.
+- **The detail panel stays where it belongs.** It floated above every other
+  application, so a task's notes sat over whatever you had switched to, and
+  minimising the window left it behind on an empty desktop with no way to
+  dismiss it. It now goes to the Dock with the window it came from and sits
+  behind other apps like any ordinary window. Clicking the empty space below
+  the last task puts it away, which is what that was always meant to do.
 
 ## 0.13.0 — 2026-12-15
 

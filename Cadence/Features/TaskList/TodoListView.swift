@@ -56,6 +56,19 @@ struct TodoListView: View {
                 }
                 rows(for: section)
             }
+
+            // Clicking past the last task puts the selection down, and with it
+            // the detail panel. The List does not hand us its own background
+            // click, so the quiet strip below the work is given a definite
+            // size and told what to do with one — otherwise "click away to
+            // dismiss" is a promise nothing in the view is keeping.
+            Color.clear
+                .frame(height: 120)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                .selectionDisabled()
+                .contentShape(Rectangle())
+                .onTapGesture { model.selection = [] }
         }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)

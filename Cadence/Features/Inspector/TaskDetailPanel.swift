@@ -17,6 +17,51 @@ final class TaskDetailPanelController: NSObject, NSWindowDelegate {
         self.model = model
         self.session = session
         self.preferences = preferences
+        super.init()
+        observe()
+
+        // A panel that hides on deactivate will not show itself while the app
+        // is in the background, and detail is opened from exactly there: the
+        // URL handler and the menu bar both ask for a task and *then* bring
+        // the app forward. Without this the panel was asked for while it could
+        // not appear, and nothing asked again — it simply never opened.
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sync() }
+        }
+    }
+
+    /// Written once in `init` and read once in `deinit`, so reaching it from a
+    /// nonisolated `deinit` is safe.
+    private nonisolated(unsafe) var activationObserver: (any NSObjectProtocol)?
+
+    deinit {
+        if let activationObserver {
+            NotificationCenter.default.removeObserver(activationObserver)
+        }
+    }
+
+    /// Watches the model directly instead of being driven by a `.task` in the
+    /// root view.
+    ///
+    /// That is how it used to work, and it meant the panel's visibility was
+    /// owned by a view *inside the main window*: minimise the window and
+    /// SwiftUI stops running the task, so nothing is left to call `hide()` and
+    /// the panel sits over whatever you switched to with no way to dismiss it.
+    /// A window of its own has to look after itself.
+    private func observe() {
+        withObservationTracking {
+            _ = model.inspectedID
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.sync()
+                self.observe()
+            }
+        }
     }
 
     /// The request the panel is currently placed for.
@@ -47,6 +92,31 @@ final class TaskDetailPanelController: NSObject, NSWindowDelegate {
             panel.orderFront(nil)
         } else {
             appear(panel)
+        }
+
+        attachToWindow(panel)
+    }
+
+    /// Hangs the panel off the main window so it goes where that window goes.
+    ///
+    /// Minimising used to leave it behind — the window went to the Dock and
+    /// the detail for one of its tasks stayed on screen, belonging to nothing.
+    /// A child window miniaturises and closes with its parent, which is the
+    /// relationship this already had in every way except the one that counts.
+    ///
+    /// Nil parent is normal, not a failure: detail opens from the menu bar
+    /// too, and the window may not be open at all.
+    private func attachToWindow(_ panel: NSPanel) {
+        guard panel.parent == nil, let parent = mainWindow(besides: panel) else { return }
+        parent.addChildWindow(panel, ordered: .above)
+    }
+
+    private func mainWindow(besides panel: NSPanel) -> NSWindow? {
+        NSApp.windows.first { window in
+            window !== panel
+                && !(window is NSPanel)
+                && window.canBecomeMain
+                && window.isVisible
         }
     }
 
@@ -157,6 +227,10 @@ final class TaskDetailPanelController: NSObject, NSWindowDelegate {
 
     private func hide() {
         guard let panel, panel.isVisible else { return }
+        // Detached first: a child window is put back on screen with its
+        // parent, so one left attached would reappear on deminiaturise after
+        // having been dismissed.
+        panel.parent?.removeChildWindow(panel)
         disappear(panel)
     }
 
@@ -173,8 +247,13 @@ final class TaskDetailPanelController: NSObject, NSWindowDelegate {
         // "Details" above it is the same thing said twice.
         panel.titleVisibility = .hidden
         panel.isFloatingPanel = true
-        panel.level = .floating
-        panel.hidesOnDeactivate = false
+        // Deliberately *not* `.floating`, which `isFloatingPanel` would
+        // otherwise leave it at. Floating outranks other applications, and a
+        // task's detail has no business sitting over somebody's terminal.
+        // Staying above the window it belongs to is the parent relationship's
+        // job (see `attachToWindow`), not the window level's.
+        panel.level = .normal
+        panel.hidesOnDeactivate = true
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.fullScreenAuxiliary]
         panel.delegate = self
