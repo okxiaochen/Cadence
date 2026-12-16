@@ -51,6 +51,58 @@ enum SidebarSelection: Hashable {
         case .tag(let id): "tag.\(id)"
         }
     }
+
+    /// The inverse, for the one thing that has to survive a relaunch as a
+    /// selection rather than as a set of view options: what the menu bar is
+    /// pointed at. Returns nil for a key that no longer names anything.
+    init?(storageKey key: String) {
+        let parts = key.split(separator: ".", maxSplits: 1).map(String.init)
+        guard parts.count == 2, !parts[1].isEmpty else { return nil }
+        switch parts[0] {
+        case "smart":
+            guard let list = SmartList(rawValue: parts[1]) else { return nil }
+            self = .smart(list)
+        case "project": self = .project(parts[1])
+        case "tag": self = .tag(parts[1])
+        default: return nil
+        }
+    }
+}
+
+/// What the menu bar popover is looking at.
+///
+/// `.agenda` is not the Today smart list wearing a different hat. The agenda is
+/// day-bucketed scheduled work anchored on today — Overdue, Today, Tomorrow,
+/// Upcoming — and it is what the status item's own count is built from. The
+/// other scopes are ordinary lists, shown flat, because a project at 320pt is
+/// something you glance down rather than navigate.
+enum MenuBarScope: Hashable {
+    case agenda
+    case list(SidebarSelection)
+
+    /// Round-trips through `UserDefaults`. The agenda is the default, so an
+    /// unreadable or stale key falls back to it rather than to nothing.
+    var storageKey: String {
+        switch self {
+        case .agenda: "agenda"
+        case .list(let selection): selection.storageKey
+        }
+    }
+
+    init(storageKey key: String) {
+        self = SidebarSelection(storageKey: key).map(MenuBarScope.list) ?? .agenda
+    }
+
+    /// Whether what this points at still exists. A project or tag can be
+    /// deleted while the menu bar is aimed at it, and a popover showing an
+    /// empty list under a dead name is a worse answer than the agenda.
+    func stillExists(projectIDs: Set<String>, tagIDs: Set<String>) -> Bool {
+        switch self {
+        case .agenda, .list(.smart): true
+        case .list(.project(let id)): projectIDs.contains(id)
+        case .list(.tag(let id)): tagIDs.contains(id)
+        }
+    }
 }
 
 // MARK: - Grouping & sorting

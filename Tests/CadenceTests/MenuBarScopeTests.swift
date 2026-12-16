@@ -1,0 +1,135 @@
+import XCTest
+@testable import Cadence
+
+/// Pointing the menu bar at something other than today.
+///
+/// All of this is deliberately pure. The scope itself lives on
+/// `Preferences.shared`, which is backed by the real `UserDefaults`, so a test
+/// that set it through `AppModel` would be writing into whatever the person
+/// running the tests has their own menu bar pointed at.
+final class MenuBarScopeTests: XCTestCase {
+
+    // MARK: - Surviving a relaunch
+
+    func testEverySelectionSurvivesBeingWrittenAndReadBack() {
+        let selections: [SidebarSelection] = [
+            .smart(.today), .smart(.upcoming), .smart(.anytime),
+            .smart(.stalled), .smart(.logbook),
+            .project("1B9F0A3E-0000-4000-8000-000000000001"),
+            .tag("deep-work"),
+        ]
+        for selection in selections {
+            XCTAssertEqual(
+                SidebarSelection(storageKey: selection.storageKey),
+                selection,
+                selection.storageKey
+            )
+        }
+    }
+
+    func testTheScopeItselfRoundTrips() {
+        for scope: MenuBarScope in [
+            .agenda,
+            .list(.smart(.anytime)),
+            .list(.project("proj-1")),
+            .list(.tag("tag-1")),
+        ] {
+            XCTAssertEqual(MenuBarScope(storageKey: scope.storageKey), scope)
+        }
+    }
+
+    /// An id with a dot in it must not be cut in half by the parser.
+    func testAnIdentifierContainingASeparatorIsNotTruncated() {
+        let selection = SidebarSelection.project("a.b.c")
+        XCTAssertEqual(SidebarSelection(storageKey: selection.storageKey), selection)
+    }
+
+    /// Falling back rather than failing: an unreadable key should leave the
+    /// menu bar showing the agenda, not showing nothing.
+    func testRubbishReadsBackAsTheAgenda() {
+        for key in ["", "agenda", "smart", "smart.", "nonsense", "smart.nosuchlist", ".x"] {
+            XCTAssertEqual(MenuBarScope(storageKey: key), .agenda, key)
+        }
+    }
+
+    // MARK: - When the thing it points at is deleted
+
+    func testASmartListAndTheAgendaAreAlwaysAlive() {
+        for scope: MenuBarScope in [.agenda, .list(.smart(.stalled))] {
+            XCTAssertTrue(scope.stillExists(projectIDs: [], tagIDs: []))
+        }
+    }
+
+    func testADeletedProjectOrTagNoLongerExists() {
+        let project = MenuBarScope.list(.project("gone"))
+        let tag = MenuBarScope.list(.tag("gone"))
+
+        XCTAssertTrue(project.stillExists(projectIDs: ["gone"], tagIDs: []))
+        XCTAssertFalse(project.stillExists(projectIDs: ["other"], tagIDs: ["gone"]))
+
+        XCTAssertTrue(tag.stillExists(projectIDs: [], tagIDs: ["gone"]))
+        XCTAssertFalse(tag.stillExists(projectIDs: ["gone"], tagIDs: ["other"]))
+    }
+
+    // MARK: - The order they come out in
+
+    private func detail(_ title: String, due: Date? = nil, block: Date? = nil, order: Double = 0)
+        -> TodoDetail
+    {
+        var todo = Todo(title: title, dueAt: due)
+        todo.sortOrder = order
+        return TodoDetail(
+            todo: todo,
+            blocks: block.map {
+                [TimeBlock(taskID: todo.id, startAt: $0, endAt: $0.addingTimeInterval(1800))]
+            } ?? []
+        )
+    }
+
+    private func day(_ d: Int) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar.date(from: DateComponents(year: 2026, month: 12, day: d, hour: 9))!
+    }
+
+    func testDatedWorkComesFirstAndInDateOrder() {
+        let rows = [
+            detail("No date at all"),
+            detail("Due Friday", due: day(18)),
+            detail("Blocked Tuesday", block: day(15)),
+        ].sortedForMenuBar()
+
+        XCTAssertEqual(
+            rows.map(\.todo.title),
+            ["Blocked Tuesday", "Due Friday", "No date at all"]
+        )
+    }
+
+    /// The reason the sort is in Swift rather than SQL: a block and a due date
+    /// are two columns to the database and one ordering to the eye.
+    func testABlockAndADueDateAreOrderedAgainstEachOther() {
+        let rows = [
+            detail("Due Wednesday", due: day(16)),
+            detail("Blocked Monday", block: day(14)),
+        ].sortedForMenuBar()
+
+        XCTAssertEqual(rows.map(\.todo.title), ["Blocked Monday", "Due Wednesday"])
+    }
+
+    /// A task that is both blocked and due goes by the block: that is when it
+    /// is actually going to be worked on.
+    func testTheBlockWinsOverTheDueDate() {
+        let both = detail("Both", due: day(20), block: day(14))
+        XCTAssertEqual(both.menuBarSortDate, day(14))
+    }
+
+    func testUndatedWorkKeepsItsManualOrderRatherThanShuffling() {
+        let rows = [
+            detail("Third", order: 3),
+            detail("First", order: 1),
+            detail("Second", order: 2),
+        ].sortedForMenuBar()
+
+        XCTAssertEqual(rows.map(\.todo.title), ["First", "Second", "Third"])
+    }
+}

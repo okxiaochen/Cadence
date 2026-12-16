@@ -115,3 +115,109 @@ private struct AgendaSnapshot: Equatable {
     var blocks: [ScheduledBlock]
     var allDay: [TodoDetail]
 }
+
+// MARK: - The menu bar's other lists
+
+extension AppModel {
+
+    /// What the popover is pointed at. Writing it restarts the query behind it.
+    ///
+    /// Held on `Preferences` so it survives a relaunch, but set through here
+    /// for the same reason `showsOverdue` is: the rows come from an
+    /// observation that has to be torn down and rebuilt, and nothing watching
+    /// `Preferences` alone would do that.
+    var menuBarScope: MenuBarScope {
+        get { Preferences.shared.menuBarScope }
+        set {
+            guard newValue != Preferences.shared.menuBarScope else { return }
+            Preferences.shared.menuBarScope = newValue
+            menuBarRows = []
+            restartMenuBarObservation()
+        }
+    }
+
+    /// Open work in the chosen list, newest commitments first. Empty while the
+    /// scope is `.agenda`, which has its own observation already.
+    ///
+    /// A separate query rather than a reuse of `query`: the window's list
+    /// follows what you clicked in the sidebar, and the menu bar must not move
+    /// when you click something there — the whole point of it is that it says
+    /// the same thing whatever the app is showing.
+    func restartMenuBarObservation() {
+        guard case .list(let selection) = menuBarScope else {
+            menuBarCancellable = nil
+            menuBarRows = []
+            return
+        }
+
+        var scoped = TodoQuery(selection: selection)
+        scoped.showsOverdue = Preferences.shared.showsOverdue
+        let query = scoped
+
+        let observation = ValueObservation.tracking { db in
+            try TodoRepository.fetchDetails(db, query: query)
+        }
+        menuBarCancellable = observation.start(
+            in: database.writer,
+            onError: { [weak self] error in
+                MainActor.assumeIsolated { self?.errorMessage = error.localizedDescription }
+            },
+            onChange: { [weak self] rows in
+                MainActor.assumeIsolated { self?.menuBarRows = rows }
+            }
+        )
+    }
+
+    /// The scope's name, for the switcher and the empty state.
+    var menuBarScopeTitle: String {
+        switch menuBarScope {
+        case .agenda: "Today"
+        case .list(.smart(let list)): list.title
+        case .list(.project(let id)): projects.first { $0.id == id }?.name ?? "Project"
+        case .list(.tag(let id)): tags.first { $0.id == id }.map { "#\($0.name)" } ?? "Tag"
+        }
+    }
+
+    /// A project or tag can be deleted while the menu bar is pointed at it,
+    /// and a popover showing an empty list with a dead name on it is a worse
+    /// answer than going back to the agenda.
+    func dropMenuBarScopeIfGone() {
+        switch menuBarScope {
+        case .agenda, .list(.smart):
+            return
+        case .list:
+            let alive = menuBarScope.stillExists(
+                projectIDs: Set(projects.map(\.id)),
+                tagIDs: Set(tags.map(\.id))
+            )
+            if !alive { menuBarScope = .agenda }
+        }
+    }
+
+    /// Rows for the chosen list, in the order the eye wants them.
+    func menuBarScopedRows() -> [TodoDetail] { menuBarRows.sortedForMenuBar() }
+}
+
+extension Array where Element == TodoDetail {
+    /// Dated work first and in date order, undated last.
+    ///
+    /// Sorted here rather than in SQL because "has a block on Tuesday" and "is
+    /// due on Tuesday" are one ordering to the eye and two columns to the
+    /// database — and a project list mixes both freely.
+    func sortedForMenuBar() -> [TodoDetail] {
+        sorted { lhs, rhs in
+            switch (lhs.menuBarSortDate, rhs.menuBarSortDate) {
+            case let (l?, r?): l != r ? l < r : lhs.todo.sortOrder < rhs.todo.sortOrder
+            case (_?, nil): true
+            case (nil, _?): false
+            case (nil, nil): lhs.todo.sortOrder < rhs.todo.sortOrder
+            }
+        }
+    }
+}
+
+extension TodoDetail {
+    /// When this wants attention: the block it is in if it has one, otherwise
+    /// the day it is due. Nil for work with neither, which sinks to the bottom.
+    var menuBarSortDate: Date? { blocks.first?.startAt ?? todo.dueAt }
+}

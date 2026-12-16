@@ -42,7 +42,9 @@ struct MenuBarView: View {
 
     private var agenda: some View {
         Group {
-            if sections.isEmpty {
+            if case .list = model.menuBarScope {
+                scopedList
+            } else if sections.isEmpty {
                 empty
             } else {
                 ScrollView {
@@ -53,10 +55,13 @@ struct MenuBarView: View {
                             if section.kind != .overdue || showsOverdue {
                                 ForEach(section.items) { item in
                                     AgendaRow(
-                                        item: item,
+                                        todo: item.todo,
+                                        interval: item.interval,
+                                        project: item.project,
                                         now: now,
                                         daysLate: section.kind == .overdue
-                                            ? item.daysLate(now) : 0
+                                            ? item.daysLate(now) : 0,
+                                        undatedLabel: "All day"
                                     )
                                 }
                             }
@@ -162,8 +167,63 @@ struct MenuBarView: View {
         }
     }
 
+    /// The header stays about *today* whatever list is below it.
+    ///
+    /// Deliberate: "Now", "Up next" and "3 still open today" are the standing
+    /// facts the menu bar exists for, and they do not stop being true because
+    /// you pointed the list at a project. The status item's count is built
+    /// from the same place for the same reason — a badge that followed a
+    /// browsing choice would be reporting a number nobody asked it for.
     @ViewBuilder
     private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            headerFocus
+            Spacer(minLength: 8)
+            scopeMenu
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+
+    /// Which list is below, and how to change it.
+    private var scopeMenu: some View {
+        Menu {
+            Button("Today") { model.menuBarScope = .agenda }
+
+            if !model.projects.isEmpty {
+                Divider()
+                ForEach(model.projects) { project in
+                    Button(project.name) { model.menuBarScope = .list(.project(project.id)) }
+                }
+            }
+
+            if !model.tags.isEmpty {
+                Divider()
+                ForEach(model.tags) { tag in
+                    Button("#\(tag.name)") { model.menuBarScope = .list(.tag(tag.id)) }
+                }
+            }
+
+            // The rest of the sidebar's lists, which cost nothing to offer
+            // once a list can be shown here at all.
+            Divider()
+            ForEach([SmartList.upcoming, .anytime, .stalled], id: \.self) { list in
+                Button(list.title) { model.menuBarScope = .list(.smart(list)) }
+            }
+        } label: {
+            Text(model.menuBarScopeTitle)
+                .font(.caption)
+                .lineLimit(1)
+        }
+        .menuStyle(.borderlessButton)
+        .frame(maxWidth: 104, alignment: .trailing)
+        .layoutPriority(1)
+        .help("Choose which list the menu bar shows")
+    }
+
+    @ViewBuilder
+    private var headerFocus: some View {
         Group {
             switch model.agendaFocus(now: now) {
             case .underway(let item):
@@ -172,24 +232,20 @@ struct MenuBarView: View {
                 task(item, label: "Up next")
             case .overdue(let count):
                 summary(
-                    count == 1 ? "1 task still open today"
-                               : "\(count) tasks still open today",
+                    count == 1 ? "1 still open" : "\(count) still open",
                     symbol: "clock.badge.exclamationmark",
                     tint: .orange
                 )
             case .allDone(let count):
                 summary(
-                    count == 1 ? "Today is done" : "All \(count) done today",
+                    count == 1 ? "Done for today" : "All \(count) done",
                     symbol: "checkmark.circle.fill",
                     tint: .green
                 )
             case .empty:
-                summary("Nothing scheduled today", symbol: "calendar", tint: .secondary)
+                summary("Nothing scheduled", symbol: "calendar", tint: .secondary)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
     }
 
     private func task(_ item: AgendaItem, label: String) -> some View {
@@ -208,11 +264,14 @@ struct MenuBarView: View {
         }
     }
 
+    /// No trailing `Spacer` and no `maxWidth: .infinity`: the header is an
+    /// HStack with the scope switcher on its right, and either of those made
+    /// this greedy enough to push the switcher out past the window's clip —
+    /// where it was not merely cramped, it was invisible.
     private func summary(_ text: String, symbol: String, tint: Color) -> some View {
         HStack(spacing: 7) {
             Image(systemName: symbol).foregroundStyle(tint)
-            Text(text).font(.callout)
-            Spacer()
+            Text(text).font(.callout).lineLimit(1)
         }
     }
 
@@ -226,12 +285,80 @@ struct MenuBarView: View {
         return "\(Format.time(interval.start)) · in \(Format.duration(max(1, until)))"
     }
 
+    /// A project or tag, flat and in date order.
+    ///
+    /// No day headers, unlike the agenda. The agenda is a schedule, where
+    /// "Tomorrow" is the thing you are reading for; a project is a body of
+    /// work where most tasks have no date at all, and bucketing it would be
+    /// six headers over nine rows in a 320pt window.
+    @ViewBuilder
+    private var scopedList: some View {
+        let rows = model.menuBarScopedRows()
+        if rows.isEmpty {
+            emptyScope
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { detail in
+                        AgendaRow(
+                            todo: detail.todo,
+                            interval: detail.blocks.first.map {
+                                DateInterval(start: $0.startAt, end: $0.endAt)
+                            },
+                            // Hidden inside its own project: a column of the
+                            // same dot and the same word down every row is
+                            // furniture, not information.
+                            project: showsProjectOnRows ? detail.project : nil,
+                            now: now,
+                            daysLate: daysLate(detail),
+                            undatedLabel: undatedLabel(detail)
+                        )
+                    }
+                }
+                .padding(.bottom, 6)
+            }
+        }
+    }
+
+    private var showsProjectOnRows: Bool {
+        if case .list(.project) = model.menuBarScope { return false }
+        return true
+    }
+
+    private func daysLate(_ detail: TodoDetail) -> Int {
+        guard let due = detail.menuBarSortDate else { return 0 }
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: due)
+        let today = calendar.startOfDay(for: now)
+        guard day < today else { return 0 }
+        return calendar.dateComponents([.day], from: day, to: today).day ?? 0
+    }
+
+    /// The date line for a task with no block. Nil when it has no date either
+    /// — an empty slot reads better than the word "Someday".
+    private func undatedLabel(_ detail: TodoDetail) -> String? {
+        detail.todo.dueAt.map(Format.date)
+    }
+
     private var empty: some View {
         VStack(spacing: 4) {
             Image(systemName: "calendar")
                 .font(.title2)
                 .foregroundStyle(.tertiary)
             Text("Nothing scheduled")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 22)
+    }
+
+    private var emptyScope: some View {
+        VStack(spacing: 4) {
+            Image(systemName: "tray")
+                .font(.title2)
+                .foregroundStyle(.tertiary)
+            Text("Nothing in \(model.menuBarScopeTitle)")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
@@ -290,29 +417,38 @@ private struct AgendaRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
 
-    var item: AgendaItem
+    var todo: Todo
+    /// The block this sits in, when it has one.
+    var interval: DateInterval?
+    var project: Project?
     var now: Date
     /// 0 unless this is listed under Overdue and belongs to an earlier day.
     var daysLate: Int = 0
+    /// What the time slot says when there is no block. "All day" in the
+    /// agenda, where everything has a day by definition; a due date, or
+    /// nothing at all, in a project where most work has neither.
+    var undatedLabel: String?
 
     @State private var isHovering = false
 
-    private var isTiming: Bool { model.isTiming(item.todo.id) }
+    private var isTiming: Bool { model.isTiming(todo.id) }
+    private var hasPassed: Bool { interval.map { $0.end <= now } ?? false }
+    private var isUnderway: Bool { interval.map { $0.contains(now) } ?? false }
 
     var body: some View {
         HStack(spacing: 8) {
             Toggle(isOn: Binding(
-                get: { item.todo.isCompleted },
-                set: { _ in model.toggleCompleted(item.todo.id) }
+                get: { todo.isCompleted },
+                set: { _ in model.toggleCompleted(todo.id) }
             )) { EmptyView() }
                 .toggleStyle(.checkbox)
                 .labelsHidden()
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.todo.title)
+                Text(todo.title)
                     .font(.callout)
                     .lineLimit(1)
-                    .foregroundStyle(item.hasPassed(now) ? .secondary : .primary)
+                    .foregroundStyle(hasPassed ? .secondary : .primary)
 
                 HStack(spacing: 5) {
                     // Leads the line: a carried-over block otherwise shows a
@@ -322,13 +458,13 @@ private struct AgendaRow: View {
                             .fontWeight(.medium)
                             .foregroundStyle(.orange)
                     }
-                    if let interval = item.interval {
+                    if let interval {
                         Text("\(Format.time(interval.start))–\(Format.time(interval.end))")
                             .monospacedDigit()
-                    } else {
-                        Text("All day")
+                    } else if let undatedLabel {
+                        Text(undatedLabel)
                     }
-                    if let project = item.project {
+                    if let project {
                         Dot(colorHex: project.colorHex, size: 5)
                         Text(project.name).lineLimit(1)
                     }
@@ -342,10 +478,10 @@ private struct AgendaRow: View {
             // Timing from here, without opening the app — the menu bar is
             // where you are when you actually start work.
             if isTiming {
-                Text(Format.duration(max(1, model.runningSeconds(for: item.todo.id) / 60)))
+                Text(Format.duration(max(1, model.runningSeconds(for: todo.id) / 60)))
                     .font(.caption2.monospacedDigit().weight(.medium))
                     .foregroundStyle(.tint)
-            } else if item.isUnderway(now) {
+            } else if isUnderway {
                 Text("now")
                     .font(.caption2.weight(.semibold))
                     .padding(.horizontal, 5)
@@ -355,7 +491,7 @@ private struct AgendaRow: View {
 
             if isTiming || isHovering {
                 Button {
-                    model.toggleTimer(for: item.todo.id)
+                    model.toggleTimer(for: todo.id)
                 } label: {
                     Image(systemName: isTiming ? "stop.circle.fill" : "play.circle")
                         .font(.system(size: 13))
@@ -373,7 +509,7 @@ private struct AgendaRow: View {
         .onTapGesture {
             // Opening the detail is more useful than opening the window on a
             // list you are only glancing at.
-            model.inspectedID = item.todo.id
+            model.inspectedID = todo.id
             NSApp.activate(ignoringOtherApps: true)
         }
     }

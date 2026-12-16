@@ -13,6 +13,13 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **The menu bar can show a project or a tag, not just today.** There is now a
+  switcher in the top right of the popover: pick a project, a tag, or Upcoming,
+  Anytime and Stalled, and the list below follows. It stays where you put it
+  until you move it. What is *above* the list does not change — "Up next",
+  what is still open, and the count in the menu bar itself all go on reporting
+  today, because those are the things you put a clock in the menu bar for.
+
 ## 0.12.0 — 2026-12-15
 
 - **New tags can be made where you need them.** The task panel used to offer

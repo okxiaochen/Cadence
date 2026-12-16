@@ -179,6 +179,13 @@ Two hazards there, both already paid for:
   block below it. Clip explicitly.
 - **`Color.clear.frame(width:)` is still flexible vertically** and will stretch
   a header row to fill the window.
+- **A greedy child silently pushes its siblings out of a clipped frame.** The
+  menu bar header carries the scope switcher on its right; a trailing
+  `Spacer()` inside the summary, and `maxWidth: .infinity` on the focus line,
+  each made the left half take the whole row. The switcher was not cramped, it
+  was *outside the 320pt clip and invisible* — the build looked exactly like
+  the one without the feature. In a `.clipped()` fixed-size window, check what
+  is off the edge before believing a control was not added.
 
 When something spins, `sample <pid>` first. If none of our symbols appear in the
 hot path it is a SwiftUI update loop, and bisecting by deleting scenes/views

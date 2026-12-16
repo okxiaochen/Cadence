@@ -22,6 +22,9 @@ final class Preferences {
         storedHourHeight = min(200, max(24, defaults.double(forKey: Key.hourHeight, default: 48)))
         hiddenCalendarIDs = Set(defaults.stringArray(forKey: Key.hiddenCalendars) ?? [])
         showsOverdue = defaults.bool(forKey: Key.showsOverdue, default: true)
+        menuBarScope = MenuBarScope(
+            storageKey: defaults.string(forKey: Key.menuBarScope) ?? ""
+        )
         meegleEnabled = defaults.bool(forKey: Key.meegle, default: false)
         personaID = defaults.string(forKey: Key.personaID) ?? Persona.fallback.id
         customPersonas = .decodedPersonas(from: defaults.data(forKey: Key.customPersonas))
@@ -125,6 +128,17 @@ final class Preferences {
     /// and see only today, which two of three surfaces cannot deliver.
     var showsOverdue: Bool { didSet { defaults.set(showsOverdue, forKey: Key.showsOverdue) } }
 
+    /// Which list the popover shows. Remembered, because pointing it at a
+    /// project is a decision rather than a detour — and a switcher that forgot
+    /// would have to be used every time instead of once.
+    ///
+    /// A project deleted while selected reads back as `.agenda` on the next
+    /// launch, since `SidebarSelection(storageKey:)` only resolves shapes and
+    /// `AppModel` drops a scope whose project or tag has gone.
+    var menuBarScope: MenuBarScope {
+        didSet { defaults.set(menuBarScope.storageKey, forKey: Key.menuBarScope) }
+    }
+
     // MARK: - Appearance
 
     var backgroundStyle: BackgroundStyle {
@@ -205,6 +219,7 @@ final class Preferences {
         // The key the menu bar's own `@AppStorage` used, so anyone who has
         // already collapsed the section keeps it collapsed.
         static let showsOverdue = "menuBarShowsOverdue"
+        static let menuBarScope = "menuBarScope"
         static let meegle = "meegleEnabled"
         static let personaID = "personaID"
         static let customPersonas = "customPersonas"

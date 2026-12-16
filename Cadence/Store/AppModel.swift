@@ -122,6 +122,9 @@ final class AppModel {
     /// from `scheduledBlocks`, which follows whatever week the calendar is
     /// showing — the menu bar must not change when you navigate to March.
     var agendaItems: [AgendaItem] = []
+    /// Rows for the menu bar when it is pointed at something other than the
+    /// agenda. Written only by the observation in AppModel+Agenda.swift.
+    var menuBarRows: [TodoDetail] = []
     var selectedBlockID: String?
 
     /// A proposal from something outside the app — an agent connected over the
@@ -161,6 +164,7 @@ final class AppModel {
     private var catalogCancellable: AnyDatabaseCancellable?
     var calendarCancellable: AnyDatabaseCancellable?
     var agendaCancellable: AnyDatabaseCancellable?
+    var menuBarCancellable: AnyDatabaseCancellable?
     var runningCancellable: AnyDatabaseCancellable?
     var inspectedProgressCancellable: AnyDatabaseCancellable?
     /// When the Mac last went to sleep, so a timer left running through it can
@@ -194,6 +198,7 @@ final class AppModel {
         startCatalogObservation()
         restartCalendarObservation()
         restartAgendaObservation()
+        restartMenuBarObservation()
         restartRunningObservation()
         startAbandonedTimerWatch()
         startClock()
@@ -256,6 +261,7 @@ final class AppModel {
                     self.smartCounts = catalog.smartCounts
                     self.projectCounts = catalog.projectCounts
                     self.tagCounts = catalog.tagCounts
+                    self.dropMenuBarScopeIfGone()
                 }
             }
         )
