@@ -15,14 +15,13 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
-- **The menu bar's header now describes the list you picked.** Pointing the
-  popover at a project left the line above it still reporting today, so "3
-  still open" meant today's three while a project sat underneath — a number
-  directly above a list it did not describe. A project or tag now gets its own
-  count, and how much of it is late. The number in the menu bar itself still
-  reports today on purpose: it is the one thing you can see with the popover
-  shut, and it should not quietly mean something else because of a list you
-  chose last week.
+- **The menu bar follows the list you picked — header and count both.**
+  Pointing the popover at a project left everything above it still reporting
+  today: the line above the list said "3 still open" about today's three, and
+  the number in the menu bar counted today as well, so a project of three
+  tasks sat under a badge reading 7. Both now describe the list you are
+  looking at, and the header adds how much of it is late. A running timer
+  still takes the menu bar over, as before.
 
 ## 0.13.0 — 2026-12-15
 

@@ -175,10 +175,10 @@ struct MenuBarView: View {
     /// than no count — switching to a project and reading "3 still open" gave
     /// you today's three and no way to tell.
     ///
-    /// The status item's own number does not follow, and that is still
-    /// deliberate: it is the one thing visible with the popover closed, and a
-    /// badge that meant something different because of a browsing choice made
-    /// last week stops being a fact about your day.
+    /// The status item's number follows too. Holding it on today was defended
+    /// as keeping the badge meaning one thing, which does not survive seeing
+    /// the two an inch apart: a badge reading 7 above a list headed "3 open"
+    /// is the app contradicting itself, not reporting two facts.
     @ViewBuilder
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {

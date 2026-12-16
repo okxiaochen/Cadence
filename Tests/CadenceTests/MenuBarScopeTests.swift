@@ -180,4 +180,36 @@ final class MenuBarScopeTests: XCTestCase {
     func testABlockCountsAsTheDateWhenThereIsNoDueDate() {
         XCTAssertEqual(summary([detail("blocked last week", block: day(8))]).late, 1)
     }
+
+    // MARK: - The number in the menu bar itself
+
+    private func badge(_ scope: MenuBarScope, rows: Int, today: Int) -> String {
+        AppModel.statusItemCount(scope: scope, scopedRows: rows, todayRemaining: today)
+    }
+
+    func testTheBadgeCountsTheListThePopoverIsPointedAt() {
+        // The reported case: a tag holding three tasks under a badge saying 7.
+        XCTAssertEqual(badge(.list(.tag("hobby")), rows: 3, today: 7), "3")
+        XCTAssertEqual(badge(.list(.project("p1")), rows: 12, today: 7), "12")
+    }
+
+    func testTheBadgeStillCountsTodayWhenThatIsWhatIsShown() {
+        XCTAssertEqual(badge(.agenda, rows: 3, today: 7), "7")
+    }
+
+    func testTheBadgeAndTheHeaderCannotDisagree() {
+        // Both read the same rows, so there is no arrangement where the menu
+        // bar says one number and the line above the list says another.
+        let rows = [detail("one"), detail("two"), detail("three")]
+        let header = summary(rows)
+        XCTAssertEqual(
+            badge(.list(.tag("hobby")), rows: rows.count, today: 99),
+            "\(header.total)"
+        )
+    }
+
+    func testNothingToShowShowsNothingRatherThanAZero() {
+        XCTAssertEqual(badge(.list(.project("empty")), rows: 0, today: 7), "")
+        XCTAssertEqual(badge(.agenda, rows: 5, today: 0), "")
+    }
 }

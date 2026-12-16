@@ -88,15 +88,42 @@ extension AppModel {
     /// label stays as bounded as the count it replaces — minutes for the first
     /// hour, then `1h 05m`. Several at once show the longest, with how many
     /// others are going, because a menu bar has no room for a list.
+    ///
+    /// The count is of whatever list the popover is pointed at. Keeping it on
+    /// today while the popover showed a project was defended as "the badge
+    /// should mean one thing", and it does not survive looking at: the badge
+    /// and the list open an inch apart and plainly claim to be about each
+    /// other, so two different numbers there is the app contradicting itself
+    /// rather than reporting two facts.
     func menuBarLabel(includingOverdue: Bool = true) -> String {
         guard isTimingAnything else {
-            return todayCountLabel(includingOverdue: includingOverdue)
+            return AppModel.statusItemCount(
+                scope: menuBarScope,
+                scopedRows: menuBarRows.count,
+                todayRemaining: todayRemainingCount(includingOverdue: includingOverdue)
+            )
         }
         let minutes = max(0, longestRunningSeconds / 60)
         let elapsed = minutes < 60
             ? "\(minutes)m"
             : String(format: "%dh %02dm", minutes / 60, minutes % 60)
         return runningEntries.count > 1 ? "\(elapsed) ×\(runningEntries.count)" : elapsed
+    }
+
+    /// Pure, so the rule can be stated once and tested: the badge counts the
+    /// list the popover is pointed at, and an empty list shows nothing rather
+    /// than a zero — a zero is a thing to read, and there is nothing to read.
+    nonisolated static func statusItemCount(
+        scope: MenuBarScope,
+        scopedRows: Int,
+        todayRemaining: Int
+    ) -> String {
+        let count: Int
+        switch scope {
+        case .agenda: count = todayRemaining
+        case .list: count = scopedRows
+        }
+        return count == 0 ? "" : "\(count)"
     }
 
     /// Timing is a different state from "here is your day", so the icon says so
