@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-15
+
 - **New tags can be made where you need them.** The task panel used to offer
   only the tags you already had, so a tag you had not thought of yet could not
   be put on the task that made you think of it — you had to go and capture
