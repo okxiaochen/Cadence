@@ -13,8 +13,6 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
-## Unreleased
-
 - **Cadence no longer has an AI of its own.** The chat workspace, the
   Knowledge workspace and the memories behind it, the characters, the
   unattended runs, the Break Down / Estimate / Find a Slot buttons and the

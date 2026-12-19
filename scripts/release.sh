@@ -28,6 +28,17 @@ fi
 # update is offered. Checked before the tests rather than after, because
 # finding out at the end costs a full Release build to be told to go and write
 # four lines.
+# Two of them is how an empty release body gets published: the rename below
+# takes the *first* heading, so an empty one in front sends the real notes into
+# a section nobody reads. It has happened twice.
+HEADINGS=$(grep -c '^## Unreleased$' CHANGELOG.md || true)
+if [[ "$HEADINGS" -gt 1 ]]; then
+  echo "CHANGELOG.md has $HEADINGS '## Unreleased' headings; there can be one." >&2
+  echo "The first is the one that becomes this version, so notes under a later" >&2
+  echo "one would never be published. Merge them." >&2
+  exit 1
+fi
+
 NOTES=$(awk '/^## Unreleased$/{f=1;next} /^## /{f=0} f' CHANGELOG.md | sed '/^[[:space:]]*$/d')
 if [[ -z "$NOTES" ]]; then
   echo "CHANGELOG.md has nothing under '## Unreleased'." >&2
