@@ -171,13 +171,19 @@ Two hazards there, both already paid for:
   was *outside the 320pt clip and invisible* — the build looked exactly like
   the one without the feature. In a `.clipped()` fixed-size window, check what
   is off the edge before believing a control was not added.
-- **`ToolbarItem(placement: .primaryAction)` does not reach the trailing edge**
-  on macOS — items pack against the leading side, so the layout switcher sat
-  tight against the list's name and read as part of it. A `ToolbarItemGroup`
-  with a leading `Spacer()` becomes a flexible space and does.
-  `.toolbarTitleMenu` draws no affordance at all here: the toolbar came out
-  pixel-identical, so the title menu is a `ToolbarItem(placement: .navigation)`
-  holding a `Menu`.
+- **`.frame(minWidth:)` lowers a floor, it does not move the window**, and
+  `ToolbarItem(placement: .primaryAction)` does not reach the trailing edge on
+  macOS — items pack against the leading side. A `ToolbarItemGroup` with a
+  leading `Spacer()` becomes a flexible space and does. `.toolbarTitleMenu`
+  draws no affordance at all here: the toolbar came out pixel-identical, so the
+  title menu is a `ToolbarItem(placement: .navigation)` holding a `Menu`.
+- **Resizing the window for a layout change must not be animated.** It was, and
+  that animation *was* the stutter the user reported: the detail view swaps at
+  the old width and the window slides to the new one a fifth of a second later,
+  which reads as the window catching up with itself. Snap it with
+  `setFrame(_:display:)`. And apply it **twice**, on consecutive runloop turns —
+  SwiftUI sets the new layout's minimum on a pass of its own, and when that
+  lands after ours the window is dragged back to the *old* layout's floor.
 
 When something spins, `sample <pid>` first. If none of our symbols appear in the
 hot path it is a SwiftUI update loop, and bisecting by deleting scenes/views
@@ -504,6 +510,14 @@ broken build, byte for byte. Sample the columns and compare. `PIL` is available.
 Two things still cannot be checked this way: **drag-and-drop**, which needs
 input events, and anything about feel rather than appearance. Say so rather
 than implying otherwise.
+
+The window's *content* exposes an empty accessibility tree, but the **toolbar
+and the menu bar do not** — `click (first button of toolbar 1 of window 1)`
+presses the sidebar toggle and `click menu item "Split" of menu 1 of menu bar
+item "View"` changes layout. With Quartz reading the window's width back, every
+sizing claim here is measurable; none of them should be asserted from reading
+the code. (A `set size of window 1` in the first seconds after launch is pulled
+back by our own sizing pass — that is not the window refusing to resize.)
 
 `LiveCLITests` run against the real `claude` CLI and spend the user's tokens —
 opt in with `TEST_RUNNER_CADENCE_LIVE_CLI=1` and only when it earns it.

@@ -47,6 +47,11 @@ struct RootView: View {
     /// side changed it.
     @AppStorage(SidebarVisibility.key) private var showsSidebar = true
 
+    /// Measured rather than assumed, because the column is draggable. This is
+    /// the width the window grows and shrinks by when the sidebar comes and
+    /// goes, so guessing it would make the list drift a little every time.
+    @State private var sidebarWidth: CGFloat = 220
+
     var body: some View {
         @Bindable var model = model
 
@@ -54,6 +59,18 @@ struct RootView: View {
             sidebar
                 .matchesWindowMaterial(preferences.background)
                 .background(QuietSplitDivider())
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.onChange(of: proxy.size.width, initial: true) { _, width in
+                            // Only a settled column counts. The sidebar slides
+                            // in and out, and every frame of that slide is
+                            // reported here — one of them was 110pt, which went
+                            // into the stored width and came back as a list
+                            // 70pt wider than the one that was put away.
+                            if SidebarColumn.isSettled(width) { sidebarWidth = width }
+                        }
+                    }
+                }
         } detail: {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -64,7 +81,12 @@ struct RootView: View {
                 }
         }
         .frame(minWidth: minimumWindowWidth, minHeight: 560)
-        .remembersWindowWidth(per: mode, minimumWidth: minimumWindowWidth)
+        .sizesWindow(
+            for: mode,
+            sidebarWidth: sidebarWidth,
+            isSidebarVisible: isSidebarVisible,
+            minimumWidth: minimumWindowWidth
+        )
         // Always hidden. The toolbar's own material is a different shade from
         // the window in every mode, and it is the one band that spans the full
         // width, so the mismatch is the first thing the eye finds.

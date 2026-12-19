@@ -10,3 +10,21 @@ import SwiftUI
 enum SidebarVisibility {
     static let key = "showsSidebar"
 }
+
+/// How wide the sidebar's column is allowed to be.
+///
+/// Named rather than written at the one place that sets it, because the window
+/// arithmetic has to know: the width the window grows and shrinks by when the
+/// sidebar comes and goes is measured, and a measurement taken while the column
+/// is still sliding is not a column width. Anything outside these bounds is a
+/// frame of an animation, not an answer.
+enum SidebarColumn {
+    static let minimumWidth: CGFloat = 180
+    static let idealWidth: CGFloat = 220
+    static let maximumWidth: CGFloat = 320
+
+    /// Whether a measured width is one worth keeping.
+    static func isSettled(_ width: CGFloat) -> Bool {
+        (minimumWidth...maximumWidth).contains(width)
+    }
+}

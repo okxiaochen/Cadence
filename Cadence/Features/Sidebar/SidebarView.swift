@@ -137,7 +137,11 @@ struct SidebarView: View {
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
-        .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
+        .navigationSplitViewColumnWidth(
+            min: SidebarColumn.minimumWidth,
+            ideal: SidebarColumn.idealWidth,
+            max: SidebarColumn.maximumWidth
+        )
         .sheet(isPresented: $isAddingProject) {
             CatalogEditor(
                 title: "New Project",

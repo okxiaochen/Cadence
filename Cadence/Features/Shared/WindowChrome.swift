@@ -267,107 +267,216 @@ extension View {
     }
 }
 
-// MARK: - Window width per layout
+// MARK: - Window width
 
-/// Remembers how wide the window was in each layout and gives that width back
-/// when you return to it.
+/// Gives each layout its own width, and the sidebar its own space.
 ///
-/// `.frame(minWidth:)` lowers the floor when the calendar goes away; it does
-/// not move the window. So leaving Split left a single list stretched across a
-/// window sized for two panes, and the only way back was to drag the edge by
-/// hand — every time.
+/// Two rules, both about the window moving rather than the panes being
+/// squeezed:
 ///
-/// Per layout rather than one "narrow" width, because a wide list is a
-/// legitimate choice and switching to Split and back should not quietly
-/// overrule it.
+/// - Showing or hiding the sidebar changes the **window's** width by the
+///   sidebar's, so the list keeps the width you gave it. It used to keep the
+///   window still and take the room out of the list, which made opening the
+///   sidebar feel like being charged for it.
+/// - Each layout remembers its own detail width and gets it back. Not one
+///   "narrow" width: a wide list is a legitimate choice and a round trip
+///   through Split should not quietly overrule it.
 ///
-/// The outgoing width is recorded at the moment of the switch rather than on
-/// every resize. That needs no window delegate, and it is self-correcting: a
-/// width set by dragging — or restored by AppKit's own frame autosave after a
-/// relaunch — is whatever is on screen when you switch away, which is exactly
-/// what gets written down.
-private struct WindowWidthPerMode: NSViewRepresentable {
+/// The outgoing width is written down at the moment of the switch, which needs
+/// no window delegate and is self-correcting: whatever is on screen when you
+/// switch away is what gets recorded, including a width you dragged or one
+/// AppKit's frame autosave restored after a relaunch.
+private struct WindowSizing: NSViewRepresentable {
     var mode: WorkspaceMode
+    var sidebarWidth: CGFloat
+    var isSidebarVisible: Bool
     var minimumWidth: CGFloat
 
     func makeNSView(context: Context) -> NSView {
-        context.coordinator.mode = mode
-        return NSView()
+        let view = TrackingView()
+        let was = context.coordinator
+        was.mode = mode
+        was.isSidebarVisible = isSidebarVisible
+        was.sidebarWidth = sidebarWidth
+        view.onMovedToWindow = { [weak was] window in was?.watch(window) }
+        return view
     }
 
     func updateNSView(_ view: NSView, context: Context) {
-        let previous = context.coordinator.mode
-        guard previous != mode else { return }
-        context.coordinator.mode = mode
+        let was = context.coordinator
+        was.sidebarWidth = sidebarWidth
+        let modeChanged = was.mode != mode
+        let sidebarChanged = was.isSidebarVisible != isSidebarVisible
+        guard modeChanged || sidebarChanged else { return }
+
+        // Read before anything else moves: SwiftUI applies the incoming
+        // layout's minimum in this same update, and the resize that causes is
+        // reported against the layout we are switching *to*. Taken afterwards
+        // it is that floor, not the size you left.
+        let stored = modeChanged
+            ? (was.recorded(for: mode) ?? Self.remembered(for: mode))
+            : was.recorded(for: mode)
+
+        was.mode = mode
+        was.isSidebarVisible = isSidebarVisible
+        was.isSwitching = true
 
         // The window is nil during the first layout pass, and SwiftUI has not
         // yet lowered its own minimum size for the new layout.
         DispatchQueue.main.async {
-            guard let window = view.window else { return }
-            Self.remember(window.frame.width, for: previous)
-            Self.restore(mode, on: window, minimumWidth: minimumWidth)
+            guard let window = view.window else {
+                was.isSwitching = false
+                return
+            }
+
+            let size = WindowSize.window(
+                storedDetailWidth: stored?.width,
+                storedHeight: stored?.height,
+                for: mode,
+                sidebar: isSidebarVisible ? sidebarWidth : 0,
+                minimumWidth: minimumWidth,
+                available: window.screen?.visibleFrame.size
+            )
+            Self.apply(size, to: window, minimumWidth: minimumWidth)
+
+            // SwiftUI sets its own minimum for the new layout on a pass of its
+            // own, and when that lands after ours the window is dragged back to
+            // the *old* layout's floor — Calendar to List came back at 890, the
+            // width Split needs, instead of the 760 it was asked for.
+            DispatchQueue.main.async {
+                Self.apply(size, to: window, minimumWidth: minimumWidth)
+                was.isSwitching = false
+                was.recordNow(window)
+            }
         }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    final class Coordinator {
-        var mode: WorkspaceMode = .list
-    }
+    /// Reports the window it lands in, which `NSViewRepresentable` has no
+    /// callback for — the view has no window during `makeNSView`.
+    private final class TrackingView: NSView {
+        var onMovedToWindow: ((NSWindow) -> Void)?
 
-    private static func key(_ mode: WorkspaceMode) -> String {
-        "windowWidth.\(mode.rawValue)"
-    }
-
-    private static func remember(_ width: CGFloat, for mode: WorkspaceMode) {
-        UserDefaults.standard.set(Double(width), forKey: key(mode))
-    }
-
-    private static func restore(
-        _ mode: WorkspaceMode, on window: NSWindow, minimumWidth: CGFloat
-    ) {
-        let stored = UserDefaults.standard.double(forKey: key(mode))
-        let width = WindowWidth.wanted(
-            stored: stored > 0 ? CGFloat(stored) : nil,
-            for: mode,
-            minimum: minimumWidth,
-            available: window.screen?.visibleFrame.width
-        )
-        guard abs(width - window.frame.width) > 1 else { return }
-
-        NSAnimationContext.runAnimationGroup { _ in
-            apply(width, to: window, minimumWidth: minimumWidth, animated: true)
-        } completionHandler: {
-            // SwiftUI sets its own minimum for the new layout on a pass of its
-            // own, and when that lands after ours the window is dragged back to
-            // the *old* layout's floor — Calendar to List came back at 890, the
-            // width Split needs, instead of the 760 it was asked for. Asserting
-            // it again once the animation has finished is after that pass, and
-            // when nothing moved the guard above makes it free.
-            apply(width, to: window, minimumWidth: minimumWidth, animated: false)
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { onMovedToWindow?(window) }
         }
     }
 
-    private static func apply(
-        _ width: CGFloat, to window: NSWindow, minimumWidth: CGFloat, animated: Bool
-    ) {
-        guard abs(width - window.frame.width) > 1 else { return }
+    /// Records the window's size as it changes, against the layout on screen at
+    /// the time.
+    ///
+    /// Reading the frame at the moment of a switch cannot work: SwiftUI has
+    /// already moved the window to fit the layout you are going *to*. Watching
+    /// the resize is the only point at which the size and the layout it belongs
+    /// to are both true.
+    final class Coordinator {
+        var mode: WorkspaceMode = .list
+        var isSidebarVisible = true
+        var sidebarWidth: CGFloat = SidebarColumn.idealWidth
+
+        /// Resizes during a switch belong to no layout: they are SwiftUI
+        /// applying the incoming floor and us putting the window where it
+        /// should be. Recording them would overwrite the size we are in the
+        /// middle of restoring, with the floor we are restoring it *from*.
+        var isSwitching = false
+
+        private var sizes: [WorkspaceMode: CGSize] = [:]
+        private var observer: NSObjectProtocol?
+
+        func watch(_ window: NSWindow) {
+            guard observer == nil else { return }
+            record(window)
+            observer = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResizeNotification, object: window, queue: .main
+            ) { [weak self] note in
+                guard let window = note.object as? NSWindow else { return }
+                self?.record(window)
+            }
+        }
+
+        deinit {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+        }
+
+        func recordNow(_ window: NSWindow) { record(window) }
+
+        private func record(_ window: NSWindow) {
+            guard !isSwitching else { return }
+            let sidebar = isSidebarVisible ? sidebarWidth : 0
+            let size = CGSize(
+                width: WindowSize.detailWidth(ofWindow: window.frame.width, sidebar: sidebar),
+                height: window.frame.height
+            )
+            sizes[mode] = size
+            WindowSizing.remember(size, for: mode)
+        }
+
+        func recorded(for mode: WorkspaceMode) -> CGSize? { sizes[mode] }
+    }
+
+    private static func widthKey(_ mode: WorkspaceMode) -> String {
+        "windowDetailWidth.\(mode.rawValue)"
+    }
+
+    private static func heightKey(_ mode: WorkspaceMode) -> String {
+        "windowHeight.\(mode.rawValue)"
+    }
+
+    static func remember(_ size: CGSize, for mode: WorkspaceMode) {
+        UserDefaults.standard.set(Double(size.width), forKey: widthKey(mode))
+        UserDefaults.standard.set(Double(size.height), forKey: heightKey(mode))
+    }
+
+    /// `nil` for a layout you have not sized yet, so it opens at its own size
+    /// rather than inheriting the one you left.
+    private static func remembered(for mode: WorkspaceMode) -> CGSize? {
+        let width = UserDefaults.standard.double(forKey: widthKey(mode))
+        let height = UserDefaults.standard.double(forKey: heightKey(mode))
+        guard width > 0 else { return nil }
+        return CGSize(width: width, height: height > 0 ? height : WindowSize.first(for: mode).height)
+    }
+
+    /// Not animated. It was, and the animation *was* the stutter: the detail
+    /// view swapped at the old size and then slid to the new one a fifth of a
+    /// second later, which reads as the window catching up with itself. Snapped
+    /// inside the same runloop turn it is one frame behind the swap.
+    ///
+    /// The window grows from its top-left, the corner that does not move when
+    /// you drag any of the others — resizing about the centre would walk the
+    /// window across the screen every time you changed layout.
+    private static func apply(_ size: CGSize, to window: NSWindow, minimumWidth: CGFloat) {
+        guard abs(size.width - window.frame.width) > 1
+                || abs(size.height - window.frame.height) > 1 else { return }
         // Ours matches what SwiftUI is about to set from `.frame(minWidth:)`.
         // Without it the old layout's floor is still in force and the call is
         // silently clamped to it.
         window.minSize.width = minimumWidth
 
         var frame = window.frame
-        frame.size.width = width
+        frame.origin.y += frame.size.height - size.height
+        frame.size = size
         if let visible = window.screen?.visibleFrame {
-            frame.origin.x = max(visible.minX, min(frame.origin.x, visible.maxX - width))
+            frame.origin.x = max(visible.minX, min(frame.origin.x, visible.maxX - size.width))
+            frame.origin.y = max(visible.minY, min(frame.origin.y, visible.maxY - size.height))
         }
-        window.setFrame(frame, display: true, animate: animated)
+        window.setFrame(frame, display: true)
     }
 }
 
 extension View {
-    func remembersWindowWidth(per mode: WorkspaceMode, minimumWidth: CGFloat) -> some View {
-        background(WindowWidthPerMode(mode: mode, minimumWidth: minimumWidth))
+    func sizesWindow(
+        for mode: WorkspaceMode,
+        sidebarWidth: CGFloat,
+        isSidebarVisible: Bool,
+        minimumWidth: CGFloat
+    ) -> some View {
+        background(WindowSizing(
+            mode: mode,
+            sidebarWidth: sidebarWidth,
+            isSidebarVisible: isSidebarVisible,
+            minimumWidth: minimumWidth
+        ))
     }
 }

@@ -13,28 +13,23 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
-- **The sidebar is in the View menu**, as Hide Sidebar / Show Sidebar with
-  ⌃⌘S, and it stays where you put it between launches. The toolbar button was
-  the only way to it, which made it the one pane in the window with no menu
-  item and so no shortcut.
-
-- **The window is lighter, and says which list once.** The list and the
-  calendar now sit on white rather than the window's grey, and each smart list
-  carries its own colour — in the sidebar and on the name in the toolbar,
-  which is the one place that says what you are reading.
+- **The window is lighter, and gives each pane its own room.** The list and
+  the calendar now sit on white rather than the window's grey, and each smart
+  list carries its own colour — in the sidebar and on the name in the toolbar,
+  which is the one place that says which list you are reading.
 
   The layout switcher has moved to the right edge, where it stops reading as
-  part of the list's name. And search has come off the toolbar for now: it
-  took a third of the bar to offer something you can still do with
+  part of the list's name. The sidebar has its own space: showing it widens
+  the window and hiding it takes that width back, so the list you have sized
+  stays the size you made it instead of being squeezed. Each layout remembers
+  its own width, and switching between them no longer animates the window —
+  the slide was the stutter, the detail swapping at the old width and the
+  window catching up a fifth of a second later.
+
+  Search has come off the toolbar for now. It took a third of the bar to
+  offer something you can still do from the command line with
   `cadence task list --search`, and it will come back when it is worth the
   room.
-
-- **Reminders sync no longer asks for permission you are not using.** With
-  the sync switched on but macOS not having granted access, every launch put
-  up an alert about it — one you could not act on from there, about a sync
-  nothing had asked for. Settings shows the permission and links to it; the
-  pass that runs on its own is quiet now, and only says so when you press
-  Sync Now and nothing happens.
 
 - **Three smaller things in the window.** Work more than a week late no
   longer shouts: it says "2w overdue" or "4mo overdue" in grey rather than a
@@ -55,12 +50,17 @@ it is empty, and turns it into the version's section on the way out.
   closed the window now narrows to the width of the list rather than
   reserving room for a column that is not there.
 
-- **Switching layout resizes the window.** Leaving Split used to leave a
-  single list stretched across a window that had been sized to hold a
+- **Each layout keeps the window size you gave it.** Leaving Split used to
+  leave a single list stretched across a window that had been sized to hold a
   calendar beside it, and the only way back was to drag the edge — every
-  time. Each layout now remembers how wide you had it and gets that width
-  back, so a wide list stays a wide list and going to Split and back does not
-  quietly overrule you.
+  time. Width *and* height are now remembered per layout and given back, so a
+  short list stays short and going to Split and back does not quietly
+  overrule you.
+
+- **The sidebar is in the View menu**, as Hide Sidebar / Show Sidebar with
+  ⌃⌘S, and it stays where you put it between launches. The toolbar button was
+  the only way to it, which made it the one pane in the window with no menu
+  item and so no shortcut.
 
 - **Working hours are gone from Settings.** They set when your day started and
   ended and whether weekends counted, and almost nothing used them: the
