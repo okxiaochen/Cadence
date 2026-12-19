@@ -13,6 +13,13 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Reminders sync no longer asks for permission you are not using.** With
+  the sync switched on but macOS not having granted access, every launch put
+  up an alert about it — one you could not act on from there, about a sync
+  nothing had asked for. Settings shows the permission and links to it; the
+  pass that runs on its own is quiet now, and only says so when you press
+  Sync Now and nothing happens.
+
 - **Three smaller things in the window.** Work more than a week late no
   longer shouts: it says "2w overdue" or "4mo overdue" in grey rather than a
   red "118d overdue" on every row — red is for what you could still rescue

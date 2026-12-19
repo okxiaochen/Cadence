@@ -233,16 +233,24 @@ extension AppModel {
         remindersTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 500_000_000)
             guard !Task.isCancelled else { return }
-            await self?.syncReminders()
+            await self?.syncReminders(asked: false)
         }
     }
 
-    func syncReminders() async {
+    /// `asked` is whether you pressed something. A missing permission is worth
+    /// a sheet when you just asked for a sync and nothing happened; on the
+    /// automatic pass it is a modal on every launch about a thing the sheet
+    /// cannot fix — Settings already shows the permission and links to it.
+    /// Anything that went wrong *after* access was granted still speaks up
+    /// either way, because that is news.
+    func syncReminders(asked: Bool = true) async {
         await remindersSync.reconcile(.init(
             complete: { [weak self] ids in self?.completeFromReminders(ids) },
             capture: { [weak self] items in self?.captureFromReminders(items) ?? [] }
         ))
-        if let error = remindersSync.lastError { errorMessage = error }
+        guard let error = remindersSync.lastError else { return }
+        guard asked || remindersSync.access == .authorized else { return }
+        errorMessage = error
     }
 
     /// Ticks made in Reminders, as one undo step — so a tick on the phone you
