@@ -13,6 +13,11 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **The sidebar is in the View menu**, as Hide Sidebar / Show Sidebar with
+  ⌃⌘S, and it stays where you put it between launches. The toolbar button was
+  the only way to it, which made it the one pane in the window with no menu
+  item and so no shortcut.
+
 - **The window is lighter, and says which list once.** The list and the
   calendar now sit on white rather than the window's grey, and each smart list
   carries its own colour — in the sidebar and on the name in the toolbar,

@@ -40,13 +40,17 @@ struct RootView: View {
     @AppStorage("workspaceMode") private var mode: WorkspaceMode = .list
 
     /// Owned here so the window's minimum width can stop reserving room for a
-    /// column that is not on screen.
-    @State private var columns: NavigationSplitViewVisibility = .automatic
+    /// column that is not on screen — and stored, so the View menu can toggle
+    /// it from outside this view and so it is still away in the morning if you
+    /// put it away tonight. `@AppStorage` rather than a `@State` the menu
+    /// cannot see: two copies of one fact would disagree the first time either
+    /// side changed it.
+    @AppStorage(SidebarVisibility.key) private var showsSidebar = true
 
     var body: some View {
         @Bindable var model = model
 
-        NavigationSplitView(columnVisibility: $columns) {
+        NavigationSplitView(columnVisibility: columns) {
             sidebar
                 .matchesWindowMaterial(preferences.background)
                 .background(QuietSplitDivider())
@@ -118,6 +122,17 @@ struct RootView: View {
         }
     }
 
+    /// `.automatic` resolves to showing it in a two-column split, so anything
+    /// that is not explicitly "detail only" counts as on screen.
+    private var columns: Binding<NavigationSplitViewVisibility> {
+        Binding(
+            get: { showsSidebar ? .all : .detailOnly },
+            set: { showsSidebar = $0 != .detailOnly }
+        )
+    }
+
+    private var isSidebarVisible: Bool { showsSidebar }
+
     /// The window's minimum tracks what is actually on screen. A fixed 900 was
     /// narrower than Split mode alone needs, so the panes overlapped instead of
     /// the window growing.
@@ -126,7 +141,7 @@ struct RootView: View {
         // nothing at all once it is put away, which is the point of putting it
         // away. Reserving its 180pt regardless left a window that could not be
         // narrowed past a column it was not showing.
-        let sidebar: CGFloat = columns == .detailOnly ? 0 : 180
+        let sidebar: CGFloat = isSidebarVisible ? 180 : 0
         let content: CGFloat = mode == .split ? PaneSplitMetrics.minimumWidth : 420
         return sidebar + content
     }

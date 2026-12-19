@@ -10,6 +10,7 @@ struct CadenceApp: App {
     @State private var startupError: String?
 
     @AppStorage("workspaceMode") private var mode: WorkspaceMode = .list
+    @AppStorage(SidebarVisibility.key) private var showsSidebar = true
 
     /// `@AppStorage` rather than a Binding built from Preferences: a computed
     /// property hands `MenuBarExtra` a freshly constructed Binding on every
@@ -160,6 +161,14 @@ struct CadenceApp: App {
                 Text("Split").tag(WorkspaceMode.split)
             }
             .pickerStyle(.inline)
+
+            // SwiftUI does not put one here for us, and the toolbar button was
+            // the only way to the sidebar — no menu item, and so no shortcut
+            // either, in an app where every other pane has one.
+            Button(showsSidebar ? "Hide Sidebar" : "Show Sidebar") {
+                showsSidebar.toggle()
+            }
+            .keyboardShortcut("s", modifiers: [.control, .command])
 
             Divider()
         }
