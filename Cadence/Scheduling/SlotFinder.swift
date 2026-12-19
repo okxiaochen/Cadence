@@ -16,23 +16,29 @@ struct SlotCandidate: Equatable, Codable {
 struct SlotConstraints {
     var durationMinutes: Int
     var range: DateInterval
-    var withinWorkingHours: Bool = true
     /// Minutes of breathing room to leave around existing commitments.
     var bufferMinutes: Int = 0
-    var notBefore: Date?
-    var notAfter: Date?
+    /// Times of day, not moments: "never before 9am" has to mean that on every
+    /// day searched, not only the first one.
+    ///
+    /// They were `Date?` while working hours existed, and the bug was hidden —
+    /// an absolute `notBefore` clipped day one and silently did nothing to day
+    /// two, which nobody noticed because working hours were doing the real
+    /// bounding. With the hours gone these *are* the bounding, so they have to
+    /// be right.
+    var notBefore: TimeOfDay?
+    var notAfter: TimeOfDay?
     var granularityMinutes: Int = 15
     var limit: Int = 8
 }
 
 enum SlotFinder {
 
-    /// Ranked slots that fit `constraints`, given the busy intervals and each
-    /// day's working hours. Pure and deterministic: same inputs, same output.
+    /// Ranked slots that fit `constraints`, given what is already busy. Pure
+    /// and deterministic: same inputs, same output.
     static func find(
         constraints: SlotConstraints,
         busy: [DateInterval],
-        workingHours: (Date) -> DateInterval?,
         calendar: Calendar = .current
     ) -> [SlotCandidate] {
         let duration = TimeInterval(max(5, constraints.durationMinutes) * 60)
@@ -48,12 +54,7 @@ enum SlotFinder {
         var candidates: [SlotCandidate] = []
 
         for day in days(in: constraints.range, calendar: calendar) {
-            let windows = dayWindows(
-                day: day,
-                constraints: constraints,
-                workingHours: workingHours,
-                calendar: calendar
-            )
+            let windows = dayWindows(day: day, constraints: constraints, calendar: calendar)
 
             for window in windows {
                 for free in FreeBusy.gaps(in: window, busy: padded)
@@ -90,35 +91,44 @@ enum SlotFinder {
         return result
     }
 
-    /// The searchable part of a day: working hours if asked for, otherwise the
-    /// whole day — then clipped to the request's range and not-before/after.
+    /// The searchable part of one day: the whole of it, clipped to the
+    /// request's range and to the not-before/not-after times of day.
     private static func dayWindows(
         day: Date,
         constraints: SlotConstraints,
-        workingHours: (Date) -> DateInterval?,
         calendar: Calendar
     ) -> [DateInterval] {
-        let whole = DateInterval(
-            start: calendar.startOfDay(for: day),
-            duration: 86_400
-        )
-        let base: DateInterval?
-        if constraints.withinWorkingHours {
-            base = workingHours(day)
-        } else {
-            base = whole
-        }
-        guard var window = base?.intersection(with: constraints.range) else { return [] }
+        let midnight = calendar.startOfDay(for: day)
+        let whole = DateInterval(start: midnight, duration: 86_400)
+        guard var window = whole.intersection(with: constraints.range) else { return [] }
 
-        if let notBefore = constraints.notBefore, notBefore > window.start {
-            guard notBefore < window.end else { return [] }
-            window = DateInterval(start: notBefore, end: window.end)
+        if let notBefore = constraints.notBefore,
+           let floor = time(notBefore, on: midnight, calendar: calendar),
+           floor > window.start {
+            guard floor < window.end else { return [] }
+            window = DateInterval(start: floor, end: window.end)
         }
-        if let notAfter = constraints.notAfter, notAfter < window.end {
-            guard notAfter > window.start else { return [] }
-            window = DateInterval(start: window.start, end: notAfter)
+        if let notAfter = constraints.notAfter,
+           let ceiling = time(notAfter, on: midnight, calendar: calendar),
+           ceiling < window.end {
+            guard ceiling > window.start else { return [] }
+            window = DateInterval(start: window.start, end: ceiling)
         }
         return window.duration > 0 ? [window] : []
+    }
+
+    /// A time of day placed on a particular day. `24:00` means the end of it,
+    /// which `date(bySettingHour:)` cannot express.
+    private static func time(
+        _ time: TimeOfDay,
+        on midnight: Date,
+        calendar: Calendar
+    ) -> Date? {
+        calendar.date(
+            byAdding: .minute,
+            value: time.hour * 60 + time.minute,
+            to: midnight
+        )
     }
 
     /// Candidate starts inside one free window, on the snap grid.

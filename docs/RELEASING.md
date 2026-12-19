@@ -26,8 +26,8 @@ The app also checks for updates itself — see [Auto-update](#auto-update) below
 
 which is outside the app bundle. Replacing `Cadence.app` does not touch it.
 Settings live in `UserDefaults` under `dev.xiaochen.Cadence`, which likewise
-survives, so the AI CLI configuration, working hours and the published-calendar
-link all carry over.
+survives, so the planning settings and the published-calendar link all carry
+over.
 
 On launch the app runs any migrations the database has not seen yet, in order,
 recording each in a `grdb_migrations` table. Already-applied migrations never

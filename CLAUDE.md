@@ -188,6 +188,18 @@ finds it far faster than reading the code.
   it had been handed to take. Unused by the app right now — the "Find a Slot"
   button went with the AI actions — and kept because it is the thing
   `cadence free` should be built on.
+
+  **There are no working hours.** A start hour, an end hour and a weekends
+  flag came out in 0.14.0: three settings nobody changed, bounding a search
+  whose caller is better placed to say what it means. `cadence free` searches
+  the range it is given; `--not-before`/`--not-after` are `TimeOfDay`, not
+  `Date`, and apply to **every** day searched. They were `Date?` before and
+  that was a latent bug — an absolute `notBefore` clipped day one and did
+  nothing to day two, invisible while working hours did the real bounding.
+  Anything that needs an hour out of nowhere uses
+  `CalendarLayout.assumedStartHour`; the grid itself opens an hour above the
+  earliest block actually on the day, which is why `openingHour` returns the
+  assumed hour unchanged for an empty day rather than an hour before it.
 **There is no AI in the app.** Chat, the persona system, the memory store and
 its Knowledge workspace, the three unattended runs, the MCP server and the
 proposal review it fed all went in 0.14.0 — about 10,000 lines. Not because

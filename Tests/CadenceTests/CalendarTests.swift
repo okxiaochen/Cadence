@@ -222,20 +222,28 @@ final class CalendarTests: XCTestCase {
 
     // MARK: - Working hours
 
-    @MainActor
-    func testWorkingHoursSkipWeekendsUnlessEnabled() {
-        let preferences = Preferences(defaults: UserDefaults(suiteName: "CadenceTests-\(UUID())")!)
-        preferences.workdayStartHour = 9
-        preferences.workdayEndHour = 18
+    /// Working hours are gone; the grid now opens an hour before the earliest
+    /// thing actually on it, so the first thing you see is work rather than an
+    /// empty 9am somebody's preferences once claimed.
+    func testTheGridOpensAnHourBeforeTheEarliestBlock() {
+        XCTAssertEqual(
+            CalendarLayout.openingHour(startingAt: [date(5, 11), date(5, 14)], calendar: calendar),
+            10
+        )
+    }
 
-        let wednesday = date(5, 12)
-        let saturday = date(8, 12)
+    func testTheGridFallsBackToTheAssumedHourWhenTheDayIsEmpty() {
+        XCTAssertEqual(
+            CalendarLayout.openingHour(startingAt: [], calendar: calendar),
+            CalendarLayout.assumedStartHour
+        )
+    }
 
-        XCTAssertEqual(preferences.workingHours(on: wednesday, calendar: calendar), interval(5, 9, 18))
-        XCTAssertNil(preferences.workingHours(on: saturday, calendar: calendar))
-
-        preferences.includesWeekends = true
-        XCTAssertEqual(preferences.workingHours(on: saturday, calendar: calendar), interval(8, 9, 18))
+    func testTheGridDoesNotScrollAboveMidnight() {
+        XCTAssertEqual(
+            CalendarLayout.openingHour(startingAt: [date(5, 0, 30)], calendar: calendar),
+            0
+        )
     }
 
     @MainActor

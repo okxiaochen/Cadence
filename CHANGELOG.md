@@ -13,6 +13,18 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Working hours are gone from Settings.** They set when your day started and
+  ended and whether weekends counted, and almost nothing used them: the
+  calendar scrolled to the start hour, a task given a date with no time got
+  that hour, and slot-finding stayed inside them.
+
+  The calendar now opens an hour before the earliest thing actually on that
+  day, which is more useful than an hour you set once and forgot — and the
+  hour it opens on is no longer sliced in half by the day header. And
+  `cadence free` searches the whole range you give it — say the hours you mean
+  with `--not-before 9am --not-after 6pm` on the search that needs them,
+  rather than once in a panel for every search after.
+
 - **Cadence no longer has an AI of its own.** The chat workspace, the
   Knowledge workspace and the memories behind it, the characters, the
   unattended runs, the Break Down / Estimate / Find a Slot buttons and the

@@ -107,10 +107,19 @@ struct CalendarView: View {
             .onAppear {
                 guard !didScrollToStart else { return }
                 didScrollToStart = true
-                // Open on the working day, not on midnight.
-                scroller.scrollTo("hour-\(max(0, preferences.workdayStartHour - 1))", anchor: .top)
+                scroller.scrollTo("hour-\(openingHour)", anchor: .top)
             }
         }
+    }
+
+    /// `scheduledBlocks` is already scoped to the days on screen, so there is
+    /// nothing further to filter by date here.
+    private var openingHour: Int {
+        CalendarLayout.openingHour(
+            startingAt: model.scheduledBlocks
+                .filter { !$0.block.isAllDay }
+                .map(\.block.startAt)
+        )
     }
 
     /// Invisible per-hour anchors so `scrollTo` can land on a time.
@@ -663,8 +672,13 @@ private struct TimeGutter: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.trailing, 6)
+                    // Inside its own hour, not straddling the rule above it.
+                    // Straddling read well mid-scroll and was sliced in half
+                    // whenever that hour was the one the grid opened on — which
+                    // is every launch, since the grid scrolls to a specific
+                    // hour and puts it flush against the day header.
+                    .padding(.top, 2)
                     .frame(height: hourHeight, alignment: .top)
-                    .offset(y: -5)
             }
         }
     }

@@ -400,10 +400,10 @@ private struct WhenRow: View {
         }
     }
 
-    /// A day gaining a time starts at the top of the working day, not midnight.
+    /// A day gaining a time starts in the morning, not at midnight.
     private func defaultTime(on day: Date) -> Date {
         Calendar.current.date(
-            bySettingHour: Preferences.shared.workdayStartHour,
+            bySettingHour: CalendarLayout.assumedStartHour,
             minute: 0,
             second: 0,
             of: day

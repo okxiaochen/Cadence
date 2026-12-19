@@ -124,6 +124,35 @@ struct PositionedBlock: Identifiable, Hashable {
 
 enum CalendarLayout {
 
+    /// The hour the app assumes when nobody has said one: where the grid opens,
+    /// and what a task gets when it is given a date but no time.
+    ///
+    /// A constant rather than a setting. It was the default start of working
+    /// hours for every release that had them, so removing those three settings
+    /// does not also move anybody's morning — and a number two screens of code
+    /// read is better stated once here than configured by a picker almost
+    /// nobody ever touched.
+    static let assumedStartHour = 9
+
+    /// The hour the grid should open scrolled to, given what is on it.
+    ///
+    /// An hour before the earliest timed thing, so the first thing you see is
+    /// your first commitment rather than an empty night; `assumedStartHour`
+    /// when there is nothing. This replaced a "working hours start" setting —
+    /// the day's own contents say where the day begins more accurately than a
+    /// number set once in Settings and never revisited.
+    static func openingHour(
+        startingAt starts: [Date],
+        calendar: Calendar = .current
+    ) -> Int {
+        guard let earliest = starts.map({ calendar.component(.hour, from: $0) }).min()
+        else { return assumedStartHour }
+        // An hour of context above the first block, so it does not sit on the
+        // very top edge. There is nothing to give context to on an empty day.
+        return max(0, earliest - 1)
+    }
+
+
     /// Assigns overlapping entries to side-by-side columns, one day at a time.
     ///
     /// Entries are clustered transitively (A overlaps B, B overlaps C → one

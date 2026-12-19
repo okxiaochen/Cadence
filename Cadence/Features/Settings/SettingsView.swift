@@ -31,18 +31,6 @@ private struct PlanningSettings: View {
         @Bindable var preferences = preferences
 
         Form {
-            Section("Working hours") {
-                HStack {
-                    Picker("From", selection: $preferences.workdayStartHour) {
-                        ForEach(0..<24, id: \.self) { Text(hourLabel($0)).tag($0) }
-                    }
-                    Picker("To", selection: $preferences.workdayEndHour) {
-                        ForEach(1..<25, id: \.self) { Text(hourLabel($0)).tag($0) }
-                    }
-                }
-                Toggle("Include weekends", isOn: $preferences.includesWeekends)
-            }
-
             // One section, because the two are the same question asked twice:
             // whether Cadence is there when you are not looking at it. The
             // status item only exists while the app is running, so switching
@@ -116,12 +104,6 @@ private struct PlanningSettings: View {
         }
         .formStyle(.grouped)
         .onAppear { launch.refresh() }
-    }
-
-    private func hourLabel(_ hour: Int) -> String {
-        guard hour < 24 else { return "midnight" }
-        let date = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date()) ?? Date()
-        return date.formatted(.dateTime.hour())
     }
 }
 

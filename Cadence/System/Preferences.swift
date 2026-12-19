@@ -13,9 +13,6 @@ final class Preferences {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        workdayStartHour = defaults.integer(forKey: Key.workdayStart, default: 9)
-        workdayEndHour = defaults.integer(forKey: Key.workdayEnd, default: 18)
-        includesWeekends = defaults.bool(forKey: Key.includesWeekends, default: false)
         defaultEstimateMinutes = defaults.integer(forKey: Key.defaultEstimate, default: 30)
         allowsConcurrentTimers = defaults.bool(forKey: Key.concurrentTimers, default: true)
         snapMinutes = defaults.integer(forKey: Key.snapMinutes, default: 15)
@@ -36,9 +33,6 @@ final class Preferences {
 
     // MARK: - Planning
 
-    var workdayStartHour: Int { didSet { defaults.set(workdayStartHour, forKey: Key.workdayStart) } }
-    var workdayEndHour: Int { didSet { defaults.set(workdayEndHour, forKey: Key.workdayEnd) } }
-    var includesWeekends: Bool { didSet { defaults.set(includesWeekends, forKey: Key.includesWeekends) } }
     var defaultEstimateMinutes: Int { didSet { defaults.set(defaultEstimateMinutes, forKey: Key.defaultEstimate) } }
 
     /// Whether several tasks may be timed at once. On by default: work really
@@ -151,26 +145,7 @@ final class Preferences {
         defaults.set(all, forKey: Key.viewOptions)
     }
 
-    // MARK: - Derived
-
-    /// The working-hours window for a given day, or nil on a non-working day.
-    func workingHours(on day: Date, calendar: Calendar = .current) -> DateInterval? {
-        let weekday = calendar.component(.weekday, from: day)
-        let isWeekend = weekday == 1 || weekday == 7
-        if isWeekend && !includesWeekends { return nil }
-
-        let start = calendar.startOfDay(for: day)
-        guard let from = calendar.date(byAdding: .hour, value: workdayStartHour, to: start),
-              let to = calendar.date(byAdding: .hour, value: workdayEndHour, to: start),
-              to > from
-        else { return nil }
-        return DateInterval(start: from, end: to)
-    }
-
     private enum Key {
-        static let workdayStart = "workdayStartHour"
-        static let workdayEnd = "workdayEndHour"
-        static let includesWeekends = "includesWeekends"
         static let defaultEstimate = "defaultEstimateMinutes"
         static let concurrentTimers = "allowsConcurrentTimers"
         static let snapMinutes = "snapMinutes"
