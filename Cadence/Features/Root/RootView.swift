@@ -39,10 +39,14 @@ struct RootView: View {
 
     @AppStorage("workspaceMode") private var mode: WorkspaceMode = .list
 
+    /// Owned here so the window's minimum width can stop reserving room for a
+    /// column that is not on screen.
+    @State private var columns: NavigationSplitViewVisibility = .automatic
+
     var body: some View {
         @Bindable var model = model
 
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             sidebar
                 .matchesWindowMaterial(preferences.background)
                 .background(QuietSplitDivider())
@@ -117,8 +121,11 @@ struct RootView: View {
     /// narrower than Split mode alone needs, so the panes overlapped instead of
     /// the window growing.
     private var minimumWindowWidth: CGFloat {
-        // The sidebar's own minimum column width, from `SidebarView`.
-        let sidebar: CGFloat = 180
+        // The sidebar's own minimum column width, from `SidebarView` — and
+        // nothing at all once it is put away, which is the point of putting it
+        // away. Reserving its 180pt regardless left a window that could not be
+        // narrowed past a column it was not showing.
+        let sidebar: CGFloat = columns == .detailOnly ? 0 : 180
         let content: CGFloat = mode == .split ? PaneSplitMetrics.minimumWidth : 420
         return sidebar + content
     }

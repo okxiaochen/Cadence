@@ -26,6 +26,29 @@ struct TodoListView: View {
             composer
         }
         .navigationTitle(navigationTitle)
+        // The title is the list picker. Switching list used to mean opening
+        // the sidebar, which is a whole column borrowed to answer one
+        // question — and the first thing you do in a narrow window is put it
+        // away again. The name of the list you are looking at is already in
+        // the toolbar claiming to be that answer, so it may as well be it.
+        //
+        // `.toolbarTitleMenu` is the modifier for exactly this and was tried
+        // first: on macOS it draws no chevron and no hover, so the toolbar
+        // came out pixel-identical to the build without it. A control nobody
+        // can see is not a control, so the title is removed and put back as a
+        // menu that looks like one.
+        .toolbar(removing: .title)
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Menu {
+                    listMenu
+                } label: {
+                    Text(navigationTitle).font(.headline)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+        }
         .searchable(text: $model.query.searchText, placement: .toolbar, prompt: "Search tasks")
         .onDeleteCommand(perform: deleteSelection)
         // The toolbar's + is gone — the composer at the bottom of the list is
@@ -192,6 +215,36 @@ struct TodoListView: View {
     }
 
     // MARK: - Toolbar
+
+    /// Everything the sidebar offers, in the order the sidebar offers it.
+    /// Built from the same `model` lists, so a project added anywhere is in
+    /// here without this knowing about it.
+    @ViewBuilder
+    private var listMenu: some View {
+        ForEach(SmartList.allCases) { list in
+            Button {
+                model.query.selection = .smart(list)
+            } label: {
+                Label(list.title, systemImage: list.symbolName)
+            }
+        }
+
+        if !model.projects.isEmpty {
+            Section("Projects") {
+                ForEach(model.projects) { project in
+                    Button(project.name) { model.query.selection = .project(project.id) }
+                }
+            }
+        }
+
+        if !model.tags.isEmpty {
+            Section("Tags") {
+                ForEach(model.tags) { tag in
+                    Button("#\(tag.name)") { model.query.selection = .tag(tag.id) }
+                }
+            }
+        }
+    }
 
     private var navigationTitle: String {
         switch model.query.selection {

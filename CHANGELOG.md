@@ -13,6 +13,16 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **The list's name in the toolbar is now how you change list.** Click
+  "Today" and every smart list, project and tag is there. Switching used to
+  mean opening the sidebar — a whole column borrowed to answer one question,
+  and the first thing you put away again in a narrow window.
+
+  The sidebar is still where projects and tags are made, renamed and dragged
+  onto. It is just no longer the only way to get between them, and with it
+  closed the window now narrows to the width of the list rather than
+  reserving room for a column that is not there.
+
 - **Switching layout resizes the window.** Leaving Split used to leave a
   single list stretched across a window that had been sized to hold a
   calendar beside it, and the only way back was to drag the edge — every
