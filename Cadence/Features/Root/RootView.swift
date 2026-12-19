@@ -53,6 +53,7 @@ struct RootView: View {
         } detail: {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .detailBackground(preferences.background)
                 .toolbar { toolbar }
                 .safeAreaInset(edge: .top, spacing: 0) {
                     UpdateBanner()
@@ -132,7 +133,11 @@ struct RootView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem {
+        // Pinned to the trailing edge rather than left to `.automatic`, which
+        // packs it against whatever is on the leading side — so the layout
+        // switcher sat tight against the list's name, reading as part of it.
+        ToolbarItemGroup(placement: .primaryAction) {
+            Spacer()
             Picker("Mode", selection: $mode) {
                 ForEach(WorkspaceMode.allCases) { mode in
                     Label(mode.title, systemImage: mode.symbolName).tag(mode)

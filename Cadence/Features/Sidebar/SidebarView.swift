@@ -30,6 +30,7 @@ struct SidebarView: View {
                     SidebarRow(
                         title: list.title,
                         symbolName: list.symbolName,
+                        symbolColorHex: list.colorHex,
                         count: model.smartCounts[list] ?? 0
                     )
                     .tag(SidebarSelection.smart(list))
@@ -342,6 +343,7 @@ extension SidebarView {
 private struct SidebarRow: View {
     var title: String
     var symbolName: String?
+    var symbolColorHex: String?
     var colorHex: String?
     var count: Int
 
@@ -353,6 +355,7 @@ private struct SidebarRow: View {
                 } else if let symbolName {
                     Image(systemName: symbolName)
                         .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(symbolColorHex.map { Color(hex: $0) } ?? .secondaryText)
                 }
             }
             .frame(width: 16)

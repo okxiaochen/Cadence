@@ -171,6 +171,13 @@ Two hazards there, both already paid for:
   was *outside the 320pt clip and invisible* — the build looked exactly like
   the one without the feature. In a `.clipped()` fixed-size window, check what
   is off the edge before believing a control was not added.
+- **`ToolbarItem(placement: .primaryAction)` does not reach the trailing edge**
+  on macOS — items pack against the leading side, so the layout switcher sat
+  tight against the list's name and read as part of it. A `ToolbarItemGroup`
+  with a leading `Spacer()` becomes a flexible space and does.
+  `.toolbarTitleMenu` draws no affordance at all here: the toolbar came out
+  pixel-identical, so the title menu is a `ToolbarItem(placement: .navigation)`
+  holding a `Menu`.
 
 When something spins, `sample <pid>` first. If none of our symbols appear in the
 hot path it is a SwiftUI update loop, and bisecting by deleting scenes/views

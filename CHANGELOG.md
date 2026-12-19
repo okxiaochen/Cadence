@@ -13,6 +13,17 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **The window is lighter, and says which list once.** The list and the
+  calendar now sit on white rather than the window's grey, and each smart list
+  carries its own colour — in the sidebar and on the name in the toolbar,
+  which is the one place that says what you are reading.
+
+  The layout switcher has moved to the right edge, where it stops reading as
+  part of the list's name. And search has come off the toolbar for now: it
+  took a third of the bar to offer something you can still do with
+  `cadence task list --search`, and it will come back when it is worth the
+  room.
+
 - **Reminders sync no longer asks for permission you are not using.** With
   the sync switched on but macOS not having granted access, every launch put
   up an alert about it — one you could not act on from there, about a sync

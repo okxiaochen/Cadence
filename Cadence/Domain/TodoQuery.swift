@@ -19,11 +19,23 @@ enum SmartList: String, CaseIterable, Identifiable, Hashable {
 
     var symbolName: String {
         switch self {
-        case .today: "star"
+        case .today: "star.fill"
         case .upcoming: "calendar"
-        case .anytime: "tray.full"
+        case .anytime: "tray.full.fill"
         case .stalled: "hourglass"
-        case .logbook: "checkmark.circle"
+        case .logbook: "checkmark.circle.fill"
+        }
+    }
+
+    /// Each list gets its own, so the sidebar is read by colour before it is
+    /// read by word. Five greys in a column is a legend, not a sidebar.
+    var colorHex: String {
+        switch self {
+        case .today: "#FF9F0A"
+        case .upcoming: "#0A84FF"
+        case .anytime: "#5E5CE6"
+        case .stalled: "#FF453A"
+        case .logbook: "#30D158"
         }
     }
 }

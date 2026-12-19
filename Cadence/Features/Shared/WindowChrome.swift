@@ -245,6 +245,28 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     }
 }
 
+/// The detail pane's own background.
+///
+/// A window that is one flat grey from edge to edge reads as unfinished — the
+/// recurring note has been that it looks functional rather than considered,
+/// and "too many surfaces" is only half the story. One deliberate step between
+/// the sidebar and the content is what the system's own apps do, and it is the
+/// difference between a window and a wall.
+///
+/// Solid backgrounds only: over a material this would be an opaque hole
+/// straight through the translucency, which is the trap `WindowChrome` already
+/// documents twice.
+extension View {
+    @ViewBuilder
+    func detailBackground(_ appearance: BackgroundAppearance) -> some View {
+        if appearance.isTranslucent {
+            self
+        } else {
+            background(Color(nsColor: .textBackgroundColor).ignoresSafeArea())
+        }
+    }
+}
+
 // MARK: - Window width per layout
 
 /// Remembers how wide the window was in each layout and gives that width back

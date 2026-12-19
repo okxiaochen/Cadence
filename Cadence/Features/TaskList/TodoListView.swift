@@ -43,13 +43,20 @@ struct TodoListView: View {
                 Menu {
                     listMenu
                 } label: {
-                    Text(navigationTitle).font(.headline)
+                    Text(navigationTitle)
+                        .font(.headline)
+                        .foregroundStyle(listTint)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
             }
         }
-        .searchable(text: $model.query.searchText, placement: .toolbar, prompt: "Search tasks")
+        // Search is off the window for now. The field took a third of the
+        // toolbar to offer something nothing else in here needs that much
+        // room for, and a search box is not a thing to leave half-designed.
+        // `TodoQuery.searchText` and the predicate behind it are untouched,
+        // so `cadence task list --search` still works and putting this back
+        // is one modifier.
         .onDeleteCommand(perform: deleteSelection)
         // The toolbar's + is gone — the composer at the bottom of the list is
         // already a permanent, visible "add a task" affordance, and a second
@@ -243,6 +250,22 @@ struct TodoListView: View {
                     Button("#\(tag.name)") { model.query.selection = .tag(tag.id) }
                 }
             }
+        }
+    }
+
+    /// The list's own colour, the same one the sidebar puts on its symbol.
+    /// Reminders tints the list's name for the same reason: it is the one
+    /// place on screen that says which list this is, and a colour says it
+    /// faster than reading does.
+    private var listTint: Color {
+        switch model.query.selection {
+        case .smart(let list): Color(hex: list.colorHex)
+        case .project(let id):
+            model.projects.first { $0.id == id }
+                .map { Color(hex: $0.colorHex) } ?? .primary
+        case .tag(let id):
+            model.tags.first { $0.id == id }
+                .map { Color(hex: $0.colorHex) } ?? .primary
         }
     }
 
