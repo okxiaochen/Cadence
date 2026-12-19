@@ -4,7 +4,6 @@ import SwiftUI
 
 struct TaskDetailView: View {
     @Environment(AppModel.self) private var model
-    @Environment(AgentSession.self) private var session
 
     var detail: TodoDetail
 
@@ -22,7 +21,6 @@ struct TaskDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 titleField
-                aiActions
                 Divider()
                 attributes
                 Divider()
@@ -43,36 +41,6 @@ struct TaskDetailView: View {
             // whatever is being typed here.
             if newValue != draft { draft = newValue }
         }
-    }
-
-    /// Canned prompts into the same agent loop as chat — one click, no typing.
-    private var aiActions: some View {
-        HStack(spacing: 6) {
-            Button("Break Down") {
-                session.send(
-                    "Break down the task with id \(draft.id) into subtasks. "
-                        + "Call get_task first to read its notes.",
-                    surface: .breakdown
-                )
-            }
-            Button("Estimate") {
-                session.send(
-                    "Estimate the task with id \(draft.id).",
-                    surface: .estimate
-                )
-            }
-            Button("Find a Slot") {
-                session.send(
-                    "Schedule the task with id \(draft.id) at the best available "
-                        + "time before its due date.",
-                    surface: .schedule
-                )
-            }
-            Spacer()
-        }
-        .font(.caption)
-        .buttonStyle(.borderless)
-        .disabled(session.status.isRunning || session.configurationProblem != nil)
     }
 
     private var titleField: some View {

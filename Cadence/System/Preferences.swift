@@ -25,10 +25,6 @@ final class Preferences {
         menuBarScope = MenuBarScope(
             storageKey: defaults.string(forKey: Key.menuBarScope) ?? ""
         )
-        meegleEnabled = defaults.bool(forKey: Key.meegle, default: false)
-        personaID = defaults.string(forKey: Key.personaID) ?? Persona.fallback.id
-        customPersonas = .decodedPersonas(from: defaults.data(forKey: Key.customPersonas))
-        place = defaults.string(forKey: Key.place) ?? ""
         backgroundStyle = BackgroundStyle(
             rawValue: defaults.string(forKey: Key.backgroundStyle) ?? ""
         ) ?? .solid
@@ -79,42 +75,6 @@ final class Preferences {
     /// letting the service geolocate the request — answers with the internet
     /// provider's exchange. That is the right answer to "where did this
     /// connection come from" and the wrong answer to "where am I", and the two
-    /// can be an hour's drive apart.
-    var place: String { didSet { defaults.set(place, forKey: Key.place) } }
-
-    /// Which character the companion is, by `Persona.id`.
-    ///
-    /// The id is stored rather than the persona itself so that improving a
-    /// shipped voice reaches everybody on it. A copy is what you get when you
-    /// want to be left alone — see `Persona.copyForEditing`.
-    var personaID: String { didSet { defaults.set(personaID, forKey: Key.personaID) } }
-
-    /// Characters somebody wrote or copied. Built-ins are code and are never in
-    /// here, so a custom one can never shadow a built-in id by accident.
-    var customPersonas: [Persona] {
-        didSet { defaults.set(customPersonas.encoded, forKey: Key.customPersonas) }
-    }
-
-    /// Every character available to choose between, shipped ones first.
-    var allPersonas: [Persona] { Persona.builtIns + customPersonas }
-
-    /// The one in force. Falls back rather than failing: a persona deleted
-    /// while selected should leave a companion with a voice, not a mute one.
-    var persona: Persona {
-        customPersonas.first { $0.id == personaID }
-            ?? Persona.builtIns.first { $0.id == personaID }
-            ?? Persona.fallback
-    }
-
-    // MARK: - Connectors
-
-    /// Whether the AI may read the user's Meegle (Lark Project) work items.
-    ///
-    /// Off by default. It reaches outside the app to a work account, which is a
-    /// decision the user makes deliberately rather than discovers — the same
-    /// reasoning as `ExternalAgentService`. While it is off the tools are not
-    /// merely refused, they are absent from the catalog.
-    var meegleEnabled: Bool { didSet { defaults.set(meegleEnabled, forKey: Key.meegle) } }
 
     // MARK: - Overdue work
 
@@ -220,14 +180,10 @@ final class Preferences {
         // already collapsed the section keeps it collapsed.
         static let showsOverdue = "menuBarShowsOverdue"
         static let menuBarScope = "menuBarScope"
-        static let meegle = "meegleEnabled"
-        static let personaID = "personaID"
-        static let customPersonas = "customPersonas"
         static let backgroundStyle = "backgroundStyle"
         static let backgroundOpacity = "backgroundOpacity"
         static let appearance = "appAppearance"
         static let viewOptions = "listViewOptions"
-        static let place = "place"
     }
 }
 

@@ -325,7 +325,6 @@ Key points:
 | Notifications | UserNotifications |
 | Global hotkey | Carbon `RegisterEventHotKey` or KeyboardShortcuts package |
 | Markdown | Native `AttributedString(markdown:)` for preview; plain `TextEditor` for edit |
-| AI transport | `Process` + a local MCP server (see AI-INTEGRATION.md) |
 | Min target | macOS 15 |
 
 **Toolchain note:** this machine has Xcode 16.4 (macOS 15 SDK) on macOS 26.

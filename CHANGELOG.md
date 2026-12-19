@@ -13,6 +13,24 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## Unreleased
+
+- **Cadence no longer has an AI of its own.** The chat workspace, the
+  Knowledge workspace and the memories behind it, the characters, the
+  unattended runs, the Break Down / Estimate / Find a Slot buttons and the
+  MCP endpoint are all gone. Nothing is left to configure in Settings, and
+  the window is one place again: your projects and tags on the left, your
+  list and calendar on the right.
+
+  Not because it worked badly. Because you already have an AI you trust and
+  have tuned, and asking you to tune a second one built into a task manager
+  was the wrong way round. The intent is the opposite — to give the CLI you
+  already use a way to drive Cadence directly. That is being built next.
+
+  Your tasks, blocks, timers and notes are untouched. Anything the assistant
+  had written down about you is no longer read, and the conversations are no
+  longer shown.
+
 ## 0.13.1 — 2026-12-16
 
 - **The menu bar follows the list you picked — header and count both.**

@@ -5,15 +5,11 @@ struct CadenceApp: App {
     @State private var model: AppModel
     @State private var quickCapture: QuickCaptureController
     @State private var preferences = Preferences.shared
-    @State private var session: AgentSession
     @State private var updater: Updater
     @State private var notifications: NotificationService
-    @State private var externalAgents: ExternalAgentService
-    @State private var scheduledRuns: ScheduledRuns
     @State private var startupError: String?
 
     @AppStorage("workspaceMode") private var mode: WorkspaceMode = .list
-    @AppStorage("workspace") private var workspace: Workspace = .chat
 
     /// `@AppStorage` rather than a Binding built from Preferences: a computed
     /// property hands `MenuBarExtra` a freshly constructed Binding on every
@@ -73,12 +69,6 @@ struct CadenceApp: App {
         _quickCapture = State(initialValue: QuickCaptureController(model: model))
         _updater = State(initialValue: Updater(database: database))
         _notifications = State(initialValue: NotificationService(model: model))
-        _externalAgents = State(initialValue: ExternalAgentService(model: model))
-        // One session, shared: the unattended runs go through the same agent
-        // as the chat panel, so two runs can never fight over the CLI.
-        let session = AgentSession(model: model)
-        _session = State(initialValue: session)
-        _scheduledRuns = State(initialValue: ScheduledRuns(model: model, session: session))
         _startupError = State(initialValue: failure)
     }
 
@@ -87,7 +77,6 @@ struct CadenceApp: App {
             RootView()
                 .environment(model)
                 .environment(preferences)
-                .environment(session)
                 .environment(updater)
                 .environment(notifications)
                 .task {
@@ -95,8 +84,6 @@ struct CadenceApp: App {
                     if let startupError { model.errorMessage = startupError }
                     await notifications.refreshAuthorization()
                     await updater.checkInBackground()
-                    externalAgents.startIfEnabled()
-                    scheduledRuns.start()
                     GlobalHotkey.shared.register(.quickCapture) { [quickCapture] in
                         Task { @MainActor in quickCapture.toggle() }
                     }
@@ -142,10 +129,7 @@ struct CadenceApp: App {
         Settings {
             SettingsView()
                 .environment(model)
-                .environment(externalAgents)
-                .environment(scheduledRuns)
                 .environment(preferences)
-                .environment(session)
                 .environment(updater)
                 .environment(notifications)
         }
@@ -170,35 +154,12 @@ struct CadenceApp: App {
 
             Divider()
 
-            // Buttons rather than a Picker: a Picker gives the checkmark but
-            // cannot carry a shortcut, and switching workspace is the most
-            // frequent thing anybody does in this window.
-            ForEach(Array(Workspace.allCases.enumerated()), id: \.element) { index, item in
-                Button {
-                    workspace = item
-                } label: {
-                    if workspace == item {
-                        Label(item.title, systemImage: "checkmark")
-                    } else {
-                        Text(item.title)
-                    }
-                }
-                .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
-            }
-
-            Divider()
-
-            // Only reachable where it does anything. The menu is the one place
-            // a control that does not apply should still be visible, so it is
-            // disabled rather than removed — otherwise the shortcut appears and
-            // vanishes depending on which workspace is open.
             Picker("View", selection: $mode) {
                 Text("List").tag(WorkspaceMode.list)
                 Text("Calendar").tag(WorkspaceMode.calendar)
                 Text("Split").tag(WorkspaceMode.split)
             }
             .pickerStyle(.inline)
-            .disabled(workspace != .schedule)
 
             Divider()
         }

@@ -1,8 +1,8 @@
 import Foundation
 
-/// A concrete slot the model can choose. Never a range for it to do maths on —
-/// the whole point is that the model picks from candidates rather than
-/// computing availability itself (AI-INTEGRATION.md §1, §4).
+/// A concrete slot, scored, ready to be chosen between. Never a range for
+/// somebody else to do maths on: whoever picks — a person, a command, once a
+/// model — picks from candidates rather than working out when you are free.
 struct SlotCandidate: Equatable, Codable {
     var start: Date
     var end: Date

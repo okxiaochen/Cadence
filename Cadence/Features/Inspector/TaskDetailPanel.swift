@@ -10,12 +10,10 @@ import SwiftUI
 final class TaskDetailPanelController: NSObject, NSWindowDelegate {
     private var panel: NSPanel?
     private let model: AppModel
-    private let session: AgentSession
     private let preferences: Preferences
 
-    init(model: AppModel, session: AgentSession, preferences: Preferences) {
+    init(model: AppModel, preferences: Preferences) {
         self.model = model
-        self.session = session
         self.preferences = preferences
         super.init()
         observe()
@@ -304,7 +302,6 @@ final class TaskDetailPanelController: NSObject, NSWindowDelegate {
 
         let root = TaskDetailPanelView()
             .environment(model)
-            .environment(session)
             .environment(preferences)
 
         let hosting = NSHostingView(rootView: root)

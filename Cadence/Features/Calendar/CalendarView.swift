@@ -4,7 +4,6 @@ import SwiftUI
 struct CalendarView: View {
     @Environment(AppModel.self) private var model
     @Environment(Preferences.self) private var preferences
-    @Environment(AgentSession.self) private var session
 
     @State private var drag: ActiveDrag?
     @State private var hover: HoverState?
@@ -158,14 +157,6 @@ struct CalendarView: View {
 
                 if let drag, drag.isDuplicate {
                     ghost(drag.interval, geometry: geometry)
-                }
-
-                // AI proposals appear in situ, so a plan is read on the grid
-                // rather than as a list of times (AI-INTEGRATION.md §5).
-                if let proposal = session.proposal {
-                    ForEach(proposal.ghostIntervals, id: \.id) { item in
-                        ghost(item.interval, geometry: geometry, title: item.taskTitle)
-                    }
                 }
 
                 CurrentTimeIndicator(geometry: geometry)

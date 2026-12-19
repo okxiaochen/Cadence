@@ -96,39 +96,24 @@ outside the bundle, so replacing the app never touches it.
 
 ## The window
 
-Three workspaces (`Features/Root/RootView.swift`), and the order is the claim
-the app makes about itself: **Chat**, **Knowledge**, **Schedule**. It began as a
-task manager with an assistant bolted to the side and the window said so — a
-list, a calendar, and a column you could open. It is now a companion that
-happens to hold your calendar.
+One window: a sidebar of projects and tags, and a detail pane that is a list, a
+calendar, or both side by side (`Features/Root/RootView.swift`).
 
-Each workspace brings **its own sidebar** (conversations / shelves / projects
-and tags). Emptying the column in two of three reads as a bug, and hiding it
-shifts the whole window sideways on every switch.
+There were three workspaces — **Chat**, **Knowledge**, **Schedule** — and the
+order was the claim the app made about itself: a companion that happened to
+hold your calendar. They went in 0.14.0 along with everything else AI. The
+reasoning is worth keeping because it applies to whatever is proposed next:
+building an assistant into the app asks the user to learn *our* assistant,
+and anybody who wants one already has one they trust and have tuned. The
+better place to meet them is the other direction — make Cadence something
+**their** AI can drive. That is what the `cadence` command line is for.
 
-Knowledge is deliberately not under Settings, where it used to live. Nothing in
-it is a preference — it is the assistant's own account of who you are, written
-**unreviewed**, and the entire point of showing it is that the account can be
-wrong and you are the only one who can say so. Behind a gear icon, a picture of
-you that nobody looks at goes stale silently and takes every answer drawn from
-it with it.
-
-`AIPanelView` is one view in two shapes (`isPrimary`). As a column it is capped
-so it cannot crush the calendar beside it; as the window it is uncapped, but the
-transcript and the composer both sit on a ~760pt measure — a paragraph set
-across a wide window runs past a hundred characters a line and the eye loses its
-place coming back.
+So the workspace switcher is gone (a picker over one choice is not a picker)
+and `WorkspaceMode` — list, calendar, split — is the only thing left in the
+toolbar. The sidebar no longer changes with what is on screen, which is what
+the "each workspace brings its own sidebar" rule existed to avoid.
 
 ## Visual language
-
-`Domain/Persona.swift` is who the companion is. The character is a **voice,
-never a behaviour**, and that rule lives in `promptSection` rather than in each
-voice so a new one cannot omit it — a blunt character that decides you do not
-need to hear about a clash has stopped being a character. Every shipped voice
-carries at least one *prohibition*, which is the part that actually moves a
-model's register; a test enforces it. It is tone and nothing else: there is no
-surface left on which the companion speaks unasked, so `dailyRemarks` and the
-budget it governed went with the desktop window in 0.11.0.
 
 `Features/Shared/DesignSystem.swift` holds the spacing scale (`Metrics`), type
 scale (`Typography`) and the shared row furniture. Use them rather than fresh
@@ -198,31 +183,24 @@ finds it far faster than reading the code.
   every mutation goes through `mutate`, which snapshots before/after so one
   action is one undo step.
 - `Scheduling/` — `FreeBusy`, `SlotFinder`. **All availability maths is
-  deterministic Swift.** The model picks among candidate slots and never
-  computes when the user is free; this is the main reason AI scheduling is
-  trustworthy.
-- `AI/` — local MCP server over loopback with a per-run bearer token. The same
-  server can also be kept up on a fixed port for *other* agents to drive
-  (`ExternalAgentService`, off by default): their writes stage into a proposal
-  and surface as a banner, so an outside agent can ask but never write.
-  `ScheduledRuns` adds the three unattended prompts, and polls for due-ness
-  rather than firing a timer — a sleeping Mac never fires the 21:00 timer. Task
-  writes are `propose_*`, staged and reviewed. Memory writes land directly and
-  self-correct via a stable key.
+  deterministic Swift**, and was before there was anything to be deterministic
+  *for*: nothing ever asked a model when you were free, only which of the slots
+  it had been handed to take. Unused by the app right now — the "Find a Slot"
+  button went with the AI actions — and kept because it is the thing
+  `cadence free` should be built on.
+**There is no AI in the app.** Chat, the persona system, the memory store and
+its Knowledge workspace, the three unattended runs, the MCP server and the
+proposal review it fed all went in 0.14.0 — about 10,000 lines. Not because
+they worked badly: because a user who wants AI already has one they trust, and
+will not come and tune ours. What replaces it is the `cadence` command line,
+so *their* agent can drive this app with no port, no token and no pairing.
 
-  The third unattended run, `portraitPrompt`, is what makes the companion a
-  companion: every few days it reads recent conversations back through
-  `read_conversations` and writes what they imply about the person, as
-  `interest` memories rather than planning facts. Two rules there are load-
-  bearing. `read_conversations` cannot see the unattended surfaces, **including
-  its own** — otherwise it reads its own earlier guesses as evidence and gets
-  more confident every pass without touching reality. And the prompt spends
-  most of its length on what *not* to write: asked to summarise conversations, a
-  model writes a diary ("asked about SwiftUI layout on Tuesday"), which is never
-  true a second time and buries the four durable facts under three hundred. A configured command that is not an executable
-  file (an alias, a shell function, a `PATH` from `.zshrc`) is run through
-  `zsh -ilc` with the command bare, the arguments quoted, and the whole line
-  under `eval` — see `docs/AI-INTEGRATION.md` §7 for why each part is needed.
+Two consequences to hold on to. Writes from outside no longer stage into a
+proposal for review — the undo stack is the safety net, and one action is
+already one undo step. And the `ai_run`, `memory`, `skill` and
+`approved_command` tables are still in the schema: a shipped migration is
+never edited, so they stay, unused and harmless.
+
 - `Calendar/` — EventKit. Read as busy time; published to a dedicated calendar
   that **cannot be made read-only** (no such API), so the database wins and
   every reconcile overwrites. `RemindersSyncService` mirrors open tasks to a

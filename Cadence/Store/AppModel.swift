@@ -181,12 +181,6 @@ final class AppModel {
     var menuBarRows: [TodoDetail] = []
     var selectedBlockID: String?
 
-    /// A proposal from something outside the app — an agent connected over the
-    /// MCP endpoint. Held here rather than on `AgentSession` because it belongs
-    /// to no chat: it arrives unprompted, so it has to be visible wherever you
-    /// happen to be.
-    var externalProposal: Proposal?
-
     /// Sessions running right now, newest first — several are allowed, since
     /// real work interleaves. Held here rather than in the list rows so the
     /// menu bar and the calendar see them whatever list is on screen.

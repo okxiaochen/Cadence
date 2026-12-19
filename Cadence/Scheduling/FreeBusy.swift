@@ -1,8 +1,7 @@
 import Foundation
 
-/// Deterministic interval maths over busy time. The calendar uses this to shade
-/// the grid; in M3 `find_free_slots` is built on top of it, and the model never
-/// does this arithmetic itself (SPEC.md §7, AI-INTEGRATION.md §4).
+/// Deterministic interval maths over busy time. The calendar uses this to
+/// shade the grid, and `SlotFinder` is built on top of it (SPEC.md §7).
 enum FreeBusy {
 
     /// Merges overlapping and touching intervals into a minimal sorted set.

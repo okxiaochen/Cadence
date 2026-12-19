@@ -1,10 +1,7 @@
 # Cadence
 
-A native macOS task manager with drag-and-drop time blocking and an AI agent
-driven by your local AI CLI (`claude`, `codex`, …).
-
-**Status:** M1–M5 built and passing — 189 tests, plus live end-to-end tests
-against a real CLI covering scheduling and memory self-correction.
+A native macOS task manager with drag-and-drop time blocking, a menu bar
+agenda, and two-way Apple Reminders sync.
 
 ## Install
 
@@ -23,23 +20,7 @@ Requires macOS 15 or later. Building it yourself avoids all of this.
 
 Three view modes, switched from the toolbar or the View menu: **List**,
 **Calendar**, and **Split** (list on the left, grid on the right — drag from one
-to the other to schedule). The assistant panel opens with ⌘/.
-
-## AI
-
-Point Settings › AI at your CLI (`claude` by default) and press **Test
-Connection**. Cadence hosts a local MCP server on 127.0.0.1 with a per-run
-bearer token and hands the CLI a `--mcp-config` pointing at it. No API key is
-stored; the CLI uses its own sign-in.
-
-Everything the model does is staged and reviewed before it is saved. To run the
-live end-to-end check (spends tokens on your subscription):
-
-```sh
-TEST_RUNNER_CADENCE_LIVE_CLI=1 xcodebuild -project Cadence.xcodeproj \
-  -scheme Cadence -destination 'platform=macOS' \
-  -only-testing:CadenceTests/LiveCLITests test
-```
+to the other to schedule).
 
 ## Build
 
@@ -60,26 +41,30 @@ xcodebuild -project Cadence.xcodeproj -scheme Cadence -destination 'platform=mac
 New source files are picked up automatically by path, so `xcodegen generate`
 is only needed when adding files or changing settings.
 
-Data lives at `~/Library/Application Support/Cadence/cadence.sqlite`.
-In DEBUG the migrator erases and rebuilds when the schema changes, so editing a
-migration during development throws away local data — that is intentional for
-now and must be removed before this holds anything worth keeping.
+Data lives at `~/Library/Application Support/Cadence/cadence.sqlite`, outside
+the bundle, so replacing the app never touches it. The migrator never erases on
+a schema change, including in DEBUG — a Debug run shares that file with the
+installed app. Opt in per run with `CADENCE_RESET_DB=1`.
 
 ## What it is
 
 - Tasks with projects, tags, notes, and subtasks
 - A week/day calendar where you drag tasks onto the grid to schedule them
 - Your real Apple Calendar shown behind your blocks as a read-only busy overlay
-- An AI agent that can create, break down, and schedule tasks — invoked from
-  buttons, a brain-dump composer, or a chat panel — always through a
-  reviewable, undoable proposal
+- Open tasks mirrored to an Apple Reminders list, so they reach your phone and
+  Siri — tick one there and it completes here
+- A menu bar agenda that can be pointed at today, a project, or a tag
+
+Cadence has **no AI of its own**, deliberately. Anyone who wants one already
+has a CLI they trust and have tuned, and would not come and tune a second one
+built into a task manager. The intent is the other direction — give that CLI a
+way to drive Cadence.
 
 ## Documents
 
 | Doc | Contents |
 |---|---|
 | [docs/SPEC.md](docs/SPEC.md) | Product + technical specification |
-| [docs/AI-INTEGRATION.md](docs/AI-INTEGRATION.md) | AI CLI bridge, tool catalog, interaction surfaces |
 
 ## Locked decisions
 
