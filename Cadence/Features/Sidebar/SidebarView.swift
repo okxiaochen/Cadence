@@ -13,6 +13,11 @@ struct SidebarView: View {
     @State private var newTagColor = Palette.defaultProjectColor
     @State private var renamingTag: Tag?
 
+    /// Not remembered between launches: the point of folding them away is that
+    /// the sidebar starts short, and a disclosure left open two months ago is
+    /// not a decision anybody made.
+    @State private var showsUnusedTags = false
+
     var body: some View {
         @Bindable var model = model
 
@@ -74,7 +79,14 @@ struct SidebarView: View {
             Section {
                 sidebarHeading("Tags")
 
-                ForEach(model.tags) { tag in
+                let folded = SidebarTags.split(
+                    model.tags,
+                    counts: model.tagCounts,
+                    selected: selectedTagID,
+                    isExpanded: showsUnusedTags
+                )
+
+                ForEach(folded.shown) { tag in
                     SidebarRow(
                         title: "#\(tag.name)",
                         colorHex: tag.colorHex,
@@ -86,6 +98,24 @@ struct SidebarView: View {
                         Button("Rename…") { renamingTag = tag }
                         Button("Delete", role: .destructive) { model.deleteTag(id: tag.id) }
                     }
+                }
+
+                if !folded.folded.isEmpty {
+                    Button {
+                        showsUnusedTags = true
+                    } label: {
+                        HStack(spacing: Metrics.snug) {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 11, weight: .medium))
+                                .frame(width: 16)
+                            Text("\(folded.folded.count) unused")
+                            Spacer()
+                        }
+                        .foregroundStyle(.tertiaryText)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Tags with nothing in them")
                 }
 
                 Button {
@@ -132,7 +162,12 @@ struct SidebarView: View {
                 name: $newTagName,
                 colorHex: $newTagColor
             ) {
-                model.createTag(name: newTagName, colorHex: newTagColor)
+                // Selected on creation, so a brand-new tag — which has
+                // nothing in it by definition — is not folded away the
+                // instant you make it.
+                if let id = model.createTag(name: newTagName, colorHex: newTagColor) {
+                    model.query.selection = .tag(id)
+                }
                 newTagName = ""
                 newTagColor = Palette.defaultProjectColor
             }
@@ -145,6 +180,11 @@ struct SidebarView: View {
                 model.update(updated)
             }
         }
+    }
+
+    private var selectedTagID: String? {
+        if case .tag(let id) = model.query.selection { return id }
+        return nil
     }
 }
 

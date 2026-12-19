@@ -2,6 +2,13 @@ import AppKit
 import SwiftUI
 
 struct CalendarView: View {
+    /// True when the calendar is the whole detail pane, so the window title is
+    /// free to say which days are on screen — the way it says which list is on
+    /// screen in every other layout. Beside a list the title is spoken for, so
+    /// the calendar's own header carries the range instead. Either way it is
+    /// said once.
+    var isWholeDetail = false
+
     @Environment(AppModel.self) private var model
     @Environment(Preferences.self) private var preferences
 
@@ -18,7 +25,7 @@ struct CalendarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            CalendarHeaderBar()
+            CalendarHeaderBar(namesTheRange: !isWholeDetail)
             if model.eventKit.access != .authorized {
                 calendarAccessBanner
             }
@@ -28,6 +35,7 @@ struct CalendarView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle(isWholeDetail ? CalendarRange.title(for: model.visibleDays) : "")
         .onAppear { model.refreshBusyEvents() }
         .onDeleteCommand { deleteSelectedBlock() }
         // Focusable so ⌫ reaches onDeleteCommand, but a focus ring drawn around
@@ -470,13 +478,16 @@ private struct CalendarHeaderBar: View {
     @Environment(AppModel.self) private var model
     @Environment(Preferences.self) private var preferences
 
+    /// False when the window title is already saying it.
+    var namesTheRange: Bool
+
     var body: some View {
         // Everything is `fixedSize`, and `ViewThatFits` sheds the title and then
         // the zoom controls as the pane narrows. Without this SwiftUI compresses
         // the controls until their labels wrap one character per line.
         ViewThatFits(in: .horizontal) {
-            bar(showsTitle: true, showsZoom: true)
-            bar(showsTitle: true, showsZoom: false)
+            bar(showsTitle: namesTheRange, showsZoom: true)
+            bar(showsTitle: namesTheRange, showsZoom: false)
             bar(showsTitle: false, showsZoom: false)
         }
         .buttonStyle(.borderless)
@@ -503,7 +514,7 @@ private struct CalendarHeaderBar: View {
                 .help("Next")
 
             if showsTitle {
-                Text(rangeTitle)
+                Text(CalendarRange.title(for: model.visibleDays))
                     .font(.headline)
                     .lineLimit(1)
                     .fixedSize()
@@ -526,17 +537,6 @@ private struct CalendarHeaderBar: View {
         }
     }
 
-    private var rangeTitle: String {
-        let days = model.visibleDays
-        guard let first = days.first, let last = days.last else { return "" }
-        if days.count == 1 {
-            return first.formatted(.dateTime.weekday(.wide).month(.wide).day())
-        }
-        let sameMonth = Calendar.current.isDate(first, equalTo: last, toGranularity: .month)
-        return sameMonth
-            ? "\(first.formatted(.dateTime.month(.wide).day()))–\(last.formatted(.dateTime.day())), \(first.formatted(.dateTime.year()))"
-            : "\(first.formatted(.dateTime.month(.abbreviated).day())) – \(last.formatted(.dateTime.month(.abbreviated).day()))"
-    }
 }
 
 // MARK: - Day header

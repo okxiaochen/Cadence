@@ -344,18 +344,45 @@ enum Format {
         }
     }
 
-    /// "Today", "Tomorrow", "Overdue by 2d", or a short date.
-    static func relativeDue(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+    /// How late a thing is, in the sense of how loudly to say it.
+    ///
+    /// `late` is work you could still rescue today. `stale` is work that has
+    /// been sitting for over a week: a fact, not an alarm. Every row shouting
+    /// in red makes red mean nothing, and a list where five of seven say the
+    /// same number is a column of arithmetic rather than information.
+    enum DueTone {
+        case neutral, late, stale
+    }
+
+    struct DueLabel {
+        var text: String
+        var tone: DueTone
+    }
+
+    /// "Today", "Tomorrow", "3d overdue", "4mo overdue", or a short date.
+    ///
+    /// Past a week the count coarsens to weeks and then months. A precise
+    /// 118 implies a precision nobody acts on, and it is longer to read than
+    /// the thing it describes.
+    static func due(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> DueLabel {
         let startOfToday = calendar.startOfDay(for: now)
         let startOfDue = calendar.startOfDay(for: date)
         let days = calendar.dateComponents([.day], from: startOfToday, to: startOfDue).day ?? 0
         switch days {
-        case 0: return "Today"
-        case 1: return "Tomorrow"
-        case -1: return "Yesterday"
-        case ..<(-1): return "\(-days)d overdue"
-        case 2...6: return date.formatted(.dateTime.weekday(.wide))
-        default: return Self.date(date)
+        case 0: return DueLabel(text: "Today", tone: .neutral)
+        case 1: return DueLabel(text: "Tomorrow", tone: .neutral)
+        case 2...6: return DueLabel(
+            text: date.formatted(.dateTime.weekday(.wide)), tone: .neutral)
+        case 7...: return DueLabel(text: Self.date(date), tone: .neutral)
+        case -1: return DueLabel(text: "Yesterday", tone: .late)
+        case (-6)...(-2): return DueLabel(text: "\(-days)d overdue", tone: .late)
+        case (-27)...(-7): return DueLabel(text: "\(-days / 7)w overdue", tone: .stale)
+        default: return DueLabel(text: "\(-days / 30)mo overdue", tone: .stale)
         }
+    }
+
+    /// Just the words, for somewhere with no colour to carry the rest.
+    static func relativeDue(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        due(date, now: now, calendar: calendar).text
     }
 }

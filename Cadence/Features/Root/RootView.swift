@@ -106,7 +106,7 @@ struct RootView: View {
         case .list:
             TodoListView()
         case .calendar:
-            CalendarView()
+            CalendarView(isWholeDetail: true)
         case .split:
             // Planning mode: drag from the list on the left onto the grid.
             PaneSplit(storageKey: "splitLeadingWidth") {

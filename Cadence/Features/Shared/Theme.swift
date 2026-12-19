@@ -55,20 +55,6 @@ struct TagChip: View {
     }
 }
 
-/// Due-date badge that turns red once overdue.
-struct DueBadge: View {
-    var date: Date
-    var isCompleted: Bool
-
-    var body: some View {
-        let overdue = !isCompleted && date < Calendar.current.startOfDay(for: Date())
-        Label(Format.relativeDue(date), systemImage: "calendar")
-            .font(.caption)
-            .labelStyle(.titleAndIcon)
-            .foregroundStyle(overdue ? Color.red : .secondary)
-    }
-}
-
 extension Color {
     /// A darkened or lightened version of a tint, for text sitting on a wash of
     /// that same tint. A saturated hue at full strength is unreadable at 11pt

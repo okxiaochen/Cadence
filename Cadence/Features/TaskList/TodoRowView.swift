@@ -220,9 +220,10 @@ struct TodoRowView: View {
                     .font(Typography.time)
                     .foregroundStyle(.secondaryText)
             } else if let due = todo.dueAt {
-                Text(Format.relativeDue(due))
+                let label = Format.due(due)
+                Text(label.text)
                     .font(Typography.time)
-                    .foregroundStyle(isOverdue(due) ? Color.red : .secondaryText)
+                    .foregroundStyle(colour(for: label.tone, due: due))
             }
 
             Button {
@@ -239,8 +240,10 @@ struct TodoRowView: View {
 
     private var isTiming: Bool { model.isTiming(todo.id) }
 
-    private func isOverdue(_ date: Date) -> Bool {
-        !todo.isCompleted && date < Calendar.current.startOfDay(for: Date())
+    /// A completed task is never late, whatever the date says.
+    private func colour(for tone: Format.DueTone, due: Date) -> Color {
+        guard !todo.isCompleted else { return .secondaryText }
+        return tone == .late ? .red : .secondaryText
     }
 
     // MARK: - Editing

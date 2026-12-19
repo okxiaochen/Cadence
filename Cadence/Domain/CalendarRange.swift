@@ -1,0 +1,23 @@
+import Foundation
+
+/// What to call the stretch of days the calendar is showing.
+///
+/// Its own type because two places name it — the calendar's header bar when
+/// there is a list beside it, and the window title when the calendar is the
+/// whole of the detail — and one of them being a near-miss of the other is
+/// exactly the kind of thing nobody notices for a year.
+enum CalendarRange {
+
+    static func title(for days: [Date], calendar: Calendar = .current) -> String {
+        guard let first = days.first, let last = days.last else { return "" }
+        if days.count == 1 {
+            return first.formatted(.dateTime.weekday(.wide).month(.wide).day())
+        }
+        if calendar.isDate(first, equalTo: last, toGranularity: .month) {
+            return "\(first.formatted(.dateTime.month(.wide).day()))–"
+                + "\(last.formatted(.dateTime.day())), \(first.formatted(.dateTime.year()))"
+        }
+        return "\(first.formatted(.dateTime.month(.abbreviated).day())) – "
+            + "\(last.formatted(.dateTime.month(.abbreviated).day()))"
+    }
+}

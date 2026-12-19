@@ -13,6 +13,15 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Three smaller things in the window.** Work more than a week late no
+  longer shouts: it says "2w overdue" or "4mo overdue" in grey rather than a
+  red "118d overdue" on every row — red is for what you could still rescue
+  today, and a column of it means nothing. Tags with nothing in them are
+  gathered behind one "N unused" row, so the sidebar is the tags you use
+  rather than every label you have ever typed. And the calendar on its own
+  now puts the dates it is showing in the window title, the way every other
+  layout puts what you are looking at there.
+
 - **The list's name in the toolbar is now how you change list.** Click
   "Today" and every smart list, project and tag is there. Switching used to
   mean opening the sidebar — a whole column borrowed to answer one question,
