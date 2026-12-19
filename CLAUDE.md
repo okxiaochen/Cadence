@@ -469,14 +469,26 @@ Two rules the timer learned the hard way:
 `screencapture` works. Appearance **can** be verified from here, and claiming
 otherwise wasted several rounds of the user's attention before anyone tried it.
 
+Capture the **window by its id**, never a screen rectangle:
+
 ```sh
-B=$(osascript -e 'tell application "System Events" to tell process "Cadence" \
-      to get {position, size} of window 1' | tr -d ' ')
-screencapture -x -t png -R"$B" shot.png
+ID=$(python3 -c "import Quartz
+w=Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly,0)
+print(next(x['kCGWindowNumber'] for x in w if x.get('kCGWindowOwnerName')=='Cadence'))")
+screencapture -x -o -l"$ID" shot.png
 ```
 
-Capture **that rectangle, never the whole screen** — a full-screen grab takes
-whatever else the user has open with it.
+`-R <rect>` is what this used to say and it is **wrong twice over**. It grabs
+whatever is *on screen* in that rectangle, so if anything overlaps Cadence you
+photograph the user's other windows — it has twice returned their open mail
+instead of the app. And it needs Cadence frontmost, which means fighting the
+user for focus; if their mail client holds it, activation simply loses and the
+capture is of the mail anyway.
+
+`-l <windowid>` takes only our window, composited, **whether or not it is in
+front**, so nothing else can get into the frame and the user keeps their focus.
+`-o` leaves out the window shadow. If a capture does come back showing another
+app, delete the file rather than reading further into it.
 
 **Measure pixels; do not look and decide.** A scrollbar fix was once read as
 working off the rendered image and was not: the numbers were identical to the
