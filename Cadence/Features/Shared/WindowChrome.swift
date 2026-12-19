@@ -244,3 +244,108 @@ enum AppAppearance: String, CaseIterable, Identifiable {
         NSApp.appearance = nsAppearance
     }
 }
+
+// MARK: - Window width per layout
+
+/// Remembers how wide the window was in each layout and gives that width back
+/// when you return to it.
+///
+/// `.frame(minWidth:)` lowers the floor when the calendar goes away; it does
+/// not move the window. So leaving Split left a single list stretched across a
+/// window sized for two panes, and the only way back was to drag the edge by
+/// hand — every time.
+///
+/// Per layout rather than one "narrow" width, because a wide list is a
+/// legitimate choice and switching to Split and back should not quietly
+/// overrule it.
+///
+/// The outgoing width is recorded at the moment of the switch rather than on
+/// every resize. That needs no window delegate, and it is self-correcting: a
+/// width set by dragging — or restored by AppKit's own frame autosave after a
+/// relaunch — is whatever is on screen when you switch away, which is exactly
+/// what gets written down.
+private struct WindowWidthPerMode: NSViewRepresentable {
+    var mode: WorkspaceMode
+    var minimumWidth: CGFloat
+
+    func makeNSView(context: Context) -> NSView {
+        context.coordinator.mode = mode
+        return NSView()
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        let previous = context.coordinator.mode
+        guard previous != mode else { return }
+        context.coordinator.mode = mode
+
+        // The window is nil during the first layout pass, and SwiftUI has not
+        // yet lowered its own minimum size for the new layout.
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            Self.remember(window.frame.width, for: previous)
+            Self.restore(mode, on: window, minimumWidth: minimumWidth)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        var mode: WorkspaceMode = .list
+    }
+
+    private static func key(_ mode: WorkspaceMode) -> String {
+        "windowWidth.\(mode.rawValue)"
+    }
+
+    private static func remember(_ width: CGFloat, for mode: WorkspaceMode) {
+        UserDefaults.standard.set(Double(width), forKey: key(mode))
+    }
+
+    private static func restore(
+        _ mode: WorkspaceMode, on window: NSWindow, minimumWidth: CGFloat
+    ) {
+        let stored = UserDefaults.standard.double(forKey: key(mode))
+        let width = WindowWidth.wanted(
+            stored: stored > 0 ? CGFloat(stored) : nil,
+            for: mode,
+            minimum: minimumWidth,
+            available: window.screen?.visibleFrame.width
+        )
+        guard abs(width - window.frame.width) > 1 else { return }
+
+        NSAnimationContext.runAnimationGroup { _ in
+            apply(width, to: window, minimumWidth: minimumWidth, animated: true)
+        } completionHandler: {
+            // SwiftUI sets its own minimum for the new layout on a pass of its
+            // own, and when that lands after ours the window is dragged back to
+            // the *old* layout's floor — Calendar to List came back at 890, the
+            // width Split needs, instead of the 760 it was asked for. Asserting
+            // it again once the animation has finished is after that pass, and
+            // when nothing moved the guard above makes it free.
+            apply(width, to: window, minimumWidth: minimumWidth, animated: false)
+        }
+    }
+
+    private static func apply(
+        _ width: CGFloat, to window: NSWindow, minimumWidth: CGFloat, animated: Bool
+    ) {
+        guard abs(width - window.frame.width) > 1 else { return }
+        // Ours matches what SwiftUI is about to set from `.frame(minWidth:)`.
+        // Without it the old layout's floor is still in force and the call is
+        // silently clamped to it.
+        window.minSize.width = minimumWidth
+
+        var frame = window.frame
+        frame.size.width = width
+        if let visible = window.screen?.visibleFrame {
+            frame.origin.x = max(visible.minX, min(frame.origin.x, visible.maxX - width))
+        }
+        window.setFrame(frame, display: true, animate: animated)
+    }
+}
+
+extension View {
+    func remembersWindowWidth(per mode: WorkspaceMode, minimumWidth: CGFloat) -> some View {
+        background(WindowWidthPerMode(mode: mode, minimumWidth: minimumWidth))
+    }
+}

@@ -13,6 +13,13 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Switching layout resizes the window.** Leaving Split used to leave a
+  single list stretched across a window that had been sized to hold a
+  calendar beside it, and the only way back was to drag the edge — every
+  time. Each layout now remembers how wide you had it and gets that width
+  back, so a wide list stays a wide list and going to Split and back does not
+  quietly overrule you.
+
 - **Working hours are gone from Settings.** They set when your day started and
   ended and whether weekends counted, and almost nothing used them: the
   calendar scrolled to the start hour, a task given a date with no time got

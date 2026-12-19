@@ -55,6 +55,7 @@ struct RootView: View {
                 }
         }
         .frame(minWidth: minimumWindowWidth, minHeight: 560)
+        .remembersWindowWidth(per: mode, minimumWidth: minimumWindowWidth)
         // Always hidden. The toolbar's own material is a different shade from
         // the window in every mode, and it is the one band that spans the full
         // width, so the mismatch is the first thing the eye finds.
