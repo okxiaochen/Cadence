@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.14.0 — 2026-12-19
+
 - **The window is lighter, and gives each pane its own room.** The list and
   the calendar now sit on white rather than the window's grey, and each smart
   list carries its own colour — in the sidebar and on the name in the toolbar,
