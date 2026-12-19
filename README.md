@@ -57,8 +57,59 @@ installed app. Opt in per run with `CADENCE_RESET_DB=1`.
 
 Cadence has **no AI of its own**, deliberately. Anyone who wants one already
 has a CLI they trust and have tuned, and would not come and tune a second one
-built into a task manager. The intent is the other direction — give that CLI a
-way to drive Cadence.
+built into a task manager. So it goes the other direction.
+
+## The `cadence` command
+
+Settings › Planning › Command line puts it on your PATH, or:
+
+```sh
+sudo ln -sf /Applications/Cadence.app/Contents/Helpers/cadence /usr/local/bin/cadence
+```
+
+A symlink rather than a copy, so updating the app updates the command.
+
+```sh
+cadence task add "Write the release notes #work ~45m tomorrow 2pm"
+cadence task list --list today --json
+cadence agenda --days 3
+cadence free --minutes 90m --to friday
+cadence timer start 9f2a1c3d
+cadence report --days 7
+```
+
+Everything the window can do to a task, this can do. Commands are
+`<noun> <verb>` — `task`, `block`, `timer`, `log`, `project`, `tag`, plus
+`agenda`, `free`, `report`, `sync`, `config`. The app does not have to be
+running, and if it is, the window catches up within a couple of seconds.
+
+**For an agent rather than adapted for one.** `cadence schema` prints the
+entire command surface as JSON — every command, argument, accepted value and
+example — so a model learns the tool in one call rather than from a prompt
+somebody has to remember to update. `--help` is generated from the same
+declarations, so the two cannot drift. Every command takes `--json`, and the
+JSON is the contract; the plain text is for reading. Ids print short like
+git's and any unambiguous prefix is accepted back. Exit codes are 0, 1 for a
+failure, and 2 for a malformed command line; errors go to stderr as JSON, so a
+caller reading stdout never mistakes an explanation for an answer.
+
+```jsonc
+// cadence task add "Ship it" --project Cadence --at "tomorrow 14:00" --json
+{
+  "ok": true,
+  "task": {
+    "id": "9f2a1c3d",
+    "title": "Ship it",
+    "estimateMinutes": 30,
+    "block": { "startAt": "2026-12-20T22:00:00Z", "minutes": 30 },
+    "url": "cadence://show?id=9f2a1c3d-…"
+  }
+}
+```
+
+Writes land in the database directly and are **not** in the app's undo stack,
+so `cadence task rm` is the one thing here that cannot be taken back. It
+refuses without `--force` when there is anything to lose.
 
 ## Documents
 

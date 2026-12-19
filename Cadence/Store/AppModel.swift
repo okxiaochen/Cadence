@@ -223,6 +223,9 @@ final class AppModel {
     private var publishTask: Task<Void, Never>?
     var remindersTask: Task<Void, Never>?
     private var clockTask: Task<Void, Never>?
+    /// Infrastructure, not state: nothing renders it, and `@Observable` would
+    /// otherwise rewrite it into a tracked property for no reader.
+    @ObservationIgnored private var externalChanges: ExternalChangeWatch?
     /// The day the agenda window was built for, so it can be rebuilt at midnight.
     var agendaAnchorDay: Date = Calendar.current.startOfDay(for: Date())
 
@@ -250,6 +253,35 @@ final class AppModel {
         restartRunningObservation()
         startAbandonedTimerWatch()
         startClock()
+        startExternalChangeWatch()
+    }
+
+    // MARK: - Writes from outside this process
+
+    /// Keeps the window honest about what the `cadence` command has done.
+    ///
+    /// Every observation is restarted rather than any one of them being
+    /// patched: a command can have changed tasks, projects, blocks and
+    /// recorded time in the same transaction, and there is no cheap way to ask
+    /// which. Re-reading everything is a handful of indexed queries and only
+    /// happens when something really did change.
+    private func startExternalChangeWatch() {
+        externalChanges = ExternalChangeWatch(database: database) { [weak self] in
+            MainActor.assumeIsolated { self?.reloadFromDisk() }
+        }
+        externalChanges?.resume()
+    }
+
+    func resumeExternalChangeWatch() { externalChanges?.resume() }
+    func suspendExternalChangeWatch() { externalChanges?.suspend() }
+
+    func reloadFromDisk() {
+        restartListObservation()
+        startCatalogObservation()
+        restartCalendarObservation()
+        restartAgendaObservation()
+        restartMenuBarObservation()
+        restartRunningObservation()
     }
 
     private func startClock() {

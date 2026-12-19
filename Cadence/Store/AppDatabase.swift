@@ -61,6 +61,21 @@ final class AppDatabase {
 
     /// The real on-disk database: ~/Library/Application Support/Cadence/cadence.sqlite
     static func onDisk() throws -> AppDatabase {
+        // `CADENCE_DB` points both halves at the same scratch file, which is
+        // the only way to watch a `cadence` command land in a running app
+        // without doing it to somebody's real tasks. The CLI reads the same
+        // variable; unset, both use the path below.
+        if let override = ProcessInfo.processInfo.environment["CADENCE_DB"], !override.isEmpty {
+            let url = URL(fileURLWithPath: (override as NSString).expandingTildeInPath)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            var config = Configuration()
+            config.foreignKeysEnabled = true
+            return try AppDatabase(DatabasePool(path: url.path, configuration: config))
+        }
+
         let support = try FileManager.default.url(
             for: .applicationSupportDirectory,
             in: .userDomainMask,

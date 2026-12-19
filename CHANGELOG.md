@@ -41,6 +41,32 @@ it is empty, and turns it into the version's section on the way out.
   had written down about you is no longer read, and the conversations are no
   longer shown.
 
+- **There is a `cadence` command now, and it is the point of the above.**
+  Settings › Planning › Command line installs it; after that your own agent
+  can run `cadence task add`, `cadence agenda`, `cadence free --minutes 90m`
+  and forty-odd other commands. No port, no token, nothing to pair, and it
+  works with Cadence closed.
+
+  Everything the app can do to a task, this can do: create, find, edit,
+  complete, delete, reorder, schedule, move and resize blocks, run timers,
+  record time and notes, manage projects and tags, find free slots, report on
+  where time went, and read or change the planning settings.
+
+  It was built for an agent rather than adapted for one. `cadence schema`
+  prints the whole command surface as JSON, so a model learns the tool in one
+  call instead of being handed a prompt somebody has to remember to update;
+  every command takes `--json`; ids are short like git's and any unambiguous
+  prefix works; and `--help` and the schema are generated from the same
+  declarations, so they cannot disagree.
+
+  If Cadence is open while a command runs, the window keeps up — it notices
+  writes from outside itself within a couple of seconds.
+
+  One thing to know: writes from the command line do not go into the app's
+  undo stack, so `cadence task rm` is the one command that cannot be taken
+  back. It asks for `--force` when there is anything to lose, and suggests
+  `--status cancelled` instead.
+
 ## 0.13.1 — 2026-12-16
 
 - **The menu bar follows the list you picked — header and count both.**

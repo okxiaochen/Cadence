@@ -3,6 +3,28 @@ import XCTest
 
 final class CalendarTests: XCTestCase {
 
+    /// A throwaway `UserDefaults` domain, removed in teardown.
+    ///
+    /// Each of these writes a plist under `~/Library/Preferences`, and a fresh
+    /// UUID per test with nothing cleaning up left several hundred of them
+    /// behind before anybody looked.
+    private var defaultsSuite: String!
+
+    private func scratchPreferences() -> UserDefaults {
+        if let defaultsSuite { return UserDefaults(suiteName: defaultsSuite)! }
+        let scratch = ScratchDefaults.make("CadenceTests")
+        defaultsSuite = scratch.name
+        return scratch.defaults
+    }
+
+    override func tearDown() {
+        if let defaultsSuite {
+            ScratchDefaults.remove(defaultsSuite)
+            self.defaultsSuite = nil
+        }
+        super.tearDown()
+    }
+
     private var calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
@@ -248,7 +270,7 @@ final class CalendarTests: XCTestCase {
 
     @MainActor
     func testHourHeightIsClampedToUsableZoom() {
-        let preferences = Preferences(defaults: UserDefaults(suiteName: "CadenceTests-\(UUID())")!)
+        let preferences = Preferences(defaults: scratchPreferences())
         preferences.hourHeight = 5_000
         XCTAssertEqual(preferences.hourHeight, 200)
         preferences.hourHeight = 1

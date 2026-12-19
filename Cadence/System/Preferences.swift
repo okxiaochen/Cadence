@@ -13,19 +13,19 @@ final class Preferences {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaultEstimateMinutes = defaults.integer(forKey: Key.defaultEstimate, default: 30)
-        allowsConcurrentTimers = defaults.bool(forKey: Key.concurrentTimers, default: true)
-        snapMinutes = defaults.integer(forKey: Key.snapMinutes, default: 15)
-        storedHourHeight = min(200, max(24, defaults.double(forKey: Key.hourHeight, default: 48)))
+        defaultEstimateMinutes = defaults.planningInt(Key.defaultEstimate, 30)
+        allowsConcurrentTimers = defaults.planningBool(Key.concurrentTimers, true)
+        snapMinutes = defaults.planningInt(Key.snapMinutes, 15)
+        storedHourHeight = min(200, max(24, defaults.planningDouble(Key.hourHeight, 48)))
         hiddenCalendarIDs = Set(defaults.stringArray(forKey: Key.hiddenCalendars) ?? [])
-        showsOverdue = defaults.bool(forKey: Key.showsOverdue, default: true)
+        showsOverdue = defaults.planningBool(Key.showsOverdue, true)
         menuBarScope = MenuBarScope(
             storageKey: defaults.string(forKey: Key.menuBarScope) ?? ""
         )
         backgroundStyle = BackgroundStyle(
             rawValue: defaults.string(forKey: Key.backgroundStyle) ?? ""
         ) ?? .solid
-        backgroundOpacity = defaults.double(forKey: Key.backgroundOpacity, default: 0.7)
+        backgroundOpacity = defaults.planningDouble(Key.backgroundOpacity, 0.7)
         appAppearance = AppAppearance(
             rawValue: defaults.string(forKey: Key.appearance) ?? ""
         ) ?? .system
@@ -145,33 +145,32 @@ final class Preferences {
         defaults.set(all, forKey: Key.viewOptions)
     }
 
+    // MARK: - Derived
+
+    /// The planning settings, for anything that has to agree with the
+    /// `cadence` command about them.
+    var planning: PlanningPreferences {
+        var snapshot = PlanningPreferences()
+        snapshot.defaultEstimateMinutes = defaultEstimateMinutes
+        snapshot.allowsConcurrentTimers = allowsConcurrentTimers
+        snapshot.snapMinutes = snapMinutes
+        snapshot.showsOverdue = showsOverdue
+        return snapshot
+    }
+
     private enum Key {
-        static let defaultEstimate = "defaultEstimateMinutes"
-        static let concurrentTimers = "allowsConcurrentTimers"
-        static let snapMinutes = "snapMinutes"
+        // The planning keys are defined once, in `PlanningPreferences`, because
+        // the `cadence` command reads and writes the same ones.
+        static let defaultEstimate = PlanningPreferences.Key.defaultEstimate
+        static let concurrentTimers = PlanningPreferences.Key.concurrentTimers
+        static let snapMinutes = PlanningPreferences.Key.snapMinutes
+        static let showsOverdue = PlanningPreferences.Key.showsOverdue
         static let hourHeight = "hourHeight"
         static let hiddenCalendars = "hiddenCalendarIDs"
-        // The key the menu bar's own `@AppStorage` used, so anyone who has
-        // already collapsed the section keeps it collapsed.
-        static let showsOverdue = "menuBarShowsOverdue"
         static let menuBarScope = "menuBarScope"
         static let backgroundStyle = "backgroundStyle"
         static let backgroundOpacity = "backgroundOpacity"
         static let appearance = "appAppearance"
         static let viewOptions = "listViewOptions"
-    }
-}
-
-private extension UserDefaults {
-    func integer(forKey key: String, default fallback: Int) -> Int {
-        object(forKey: key) == nil ? fallback : integer(forKey: key)
-    }
-
-    func double(forKey key: String, default fallback: Double) -> Double {
-        object(forKey: key) == nil ? fallback : double(forKey: key)
-    }
-
-    func bool(forKey key: String, default fallback: Bool) -> Bool {
-        object(forKey: key) == nil ? fallback : bool(forKey: key)
     }
 }

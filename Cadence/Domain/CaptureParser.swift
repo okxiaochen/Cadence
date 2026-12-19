@@ -142,6 +142,9 @@ enum CaptureParser {
 struct TimeOfDay: Equatable {
     var hour: Int
     var minute: Int
+
+    /// For comparing two times of day without placing them on a date.
+    var minutesFromMidnight: Int { hour * 60 + minute }
 }
 
 /// Recognises the handful of date phrases worth supporting. Deliberately does

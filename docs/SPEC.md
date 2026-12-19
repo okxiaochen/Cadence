@@ -292,22 +292,24 @@ block selected. Notification scheduling is recomputed on every block mutation
 ```
 CadenceApp (SwiftUI)
 ├── Features/            views + view models per area
-│   ├── TaskList/  Calendar/  Inspector/  QuickCapture/  AIPanel/  MenuBar/
-├── Domain/              value types: Task, Project, Tag, TimeBlock, Proposal
+│   ├── TaskList/  Calendar/  Inspector/  QuickCapture/  MenuBar/
+├── Domain/              value types: Task, Project, Tag, TimeBlock; capture
+│                        parsing, grouping, agenda building
 ├── Store/               GRDB: schema, migrations, repositories,
 │                        ValueObservation → @Observable stores
 ├── Calendar/            EventKitService (read-only busy fetch, change observer)
-├── AI/                  CLIRunner (Process), MCPServer, ToolCatalog,
-│                        AgentSession, ProposalEngine
-├── Scheduling/          local slot-finding (free/busy math) — used by AI tools
+├── CLI/                 the `cadence` command (target CadenceCLI)
+├── Scheduling/          local slot-finding (free/busy math) — `cadence free`
 └── System/              Notifications, GlobalHotkey, UndoCoordinator, Settings
 ```
 
 Key points:
 
-- **One writer.** All mutations funnel through repository methods that take a
-  `Transaction`, so an AI turn and a drag are the same kind of operation and
-  both get one undo entry.
+- **One writer per process.** All mutations funnel through repository methods
+  that take a `Database`, so a command and a drag are the same kind of
+  operation. Inside the app each gets one undo entry; the `cadence` command has
+  no undo stack of its own, which is why its only irreversible command asks
+  twice.
 - **Reactive reads.** GRDB `ValueObservation` feeds `@Observable` stores; views
   never query directly.
 - **Slot-finding is local code, not AI.** `Scheduling/` computes free/busy
@@ -369,8 +371,8 @@ hours, split mode, budget line in the inspector.
 
 Implementation notes:
 - **`FreeBusy` is pure interval maths, unit-tested independently.** The grid
-  uses it to shade busy time and flag conflicts; `find_free_slots` in M3 is
-  built on the same functions. The model never does this arithmetic (§7).
+  uses it to shade busy time and flag conflicts; `cadence free` is built on the
+  same functions. Nothing outside this code works out when you are free.
 - Overlap packing clusters blocks transitively (A∩B, B∩C ⇒ one cluster of
   three) so widths line up, then greedily reuses columns once a block ends.
 - Drag and resize use `DragGesture` in a named grid coordinate space, so
@@ -384,29 +386,39 @@ Implementation notes:
   blocks (the all-day lane currently renders calendar events only); and a
   drop indicator while dragging from the list.
 
-### M3 — AI ✅ built
-CLI configuration + health check, MCP server, tool catalog, agent session loop,
-proposal/ghost-block review, undo of an AI turn, run history. Surfaces: chat
-panel (⌘/), "Break Down", "Estimate", "Find a Slot", "Generate Todos",
-"Plan Week".
-*Done when: "plan my week" produces a schedule I accept without editing.*
+### M3 — AI ❌ removed in 0.14.0
+Built, shipped, and taken out again: CLI configuration, MCP server, tool
+catalog, agent session loop, proposal review, chat panel, "Break Down",
+"Estimate", "Find a Slot". About 10,000 lines.
+
+Not because it worked badly — it did work. Because the premise was wrong.
+Building an assistant into the app asks the user to learn *ours*, and anybody
+who wants one already has one they trust and have tuned. The better direction
+is to make Cadence something **their** AI can drive, which is M3′.
+
+### M3′ — the `cadence` command ✅ built
+A command line covering everything the window can do to a task, designed for an
+agent rather than adapted for one: `cadence schema` publishes the whole command
+surface as JSON, `--json` everywhere, short ids, and no port, token or pairing.
+Works with the app closed; a running app notices its writes within seconds.
+*Done when: my own agent can plan my week without being handed a prompt about
+how Cadence works.*
 
 Implementation notes:
-- Verified end to end against the real `claude` CLI: the model called
-  `list_tasks` → `get_schedule` → `find_free_slots` → `propose_schedule` →
-  `explain`, wrote nothing, and the reviewed block applied cleanly.
-- `SlotFinder` does all availability maths; the model only picks among the
-  candidates it returns. This is the single biggest reliability decision.
-- Write tools are `propose_*` and stage into a `ProposalBuffer`. Validation runs
-  against the live database *after* the run, so anything that went stale is
-  caught. Rejected changes are shown struck through with a reason, never
-  silently dropped.
-- Calendar events reach the model as opaque busy intervals — it learns *when*
-  you are busy, never *what* you are doing.
-- Remaining M3 polish: the composer "Generate Todos" flow reuses the chat
-  review card rather than the dedicated editable task list from §2.2; ghost
-  blocks are not yet draggable before acceptance; run history is persisted to
-  `ai_run` but has no browser UI.
+- The commands are **data, not a `switch`**: `CommandSpec`/`ArgSpec` drive
+  parsing, `--help` and `cadence schema` from one declaration, so the
+  documentation an agent reads cannot drift from the parser.
+- `SlotFinder` still does all availability maths — `cadence free` returns
+  scored candidates rather than a range for the caller to reason over.
+- Writes land directly. The gate that used to stage external writes into a
+  proposal went with the AI: a caller that is told nothing happened cannot
+  tell success from failure, and undo is the safety net.
+- `CLITests` runs the real binary against a scratch database via `CADENCE_DB`.
+  Black box on purpose: what an agent gets is the exit code, the JSON shape
+  and the text of the error.
+- `ExternalChangeWatch` polls `PRAGMA data_version` so a running window keeps
+  up with a command's writes; `ValueObservation` is per-connection and sees
+  nothing another process did.
 
 ### M4 — Mac citizenship
 Notifications with actions, menu bar agenda, global hotkey polish, launch at

@@ -87,6 +87,17 @@ xcodebuild -project Cadence.xcodeproj -scheme Cadence \
   -derivedDataPath dist/build "${SIGN_ARGS[@]}" build 2>&1 | tail -2
 
 APP="dist/build/Build/Products/Release/Cadence.app"
+
+# The command line tool rides inside the app, and nothing at build time fails
+# if the copy phase is dropped — the only symptom would be a Settings panel on
+# a shipped release saying the tool is unavailable, and every `cadence` on a
+# PATH breaking on the next update.
+echo "==> command line tool"
+HELPER="$APP/Contents/Helpers/cadence"
+[[ -x "$HELPER" ]] || { echo "no cadence in $HELPER — the copy phase is gone" >&2; exit 1; }
+codesign --verify "$HELPER" || { echo "the embedded cadence is not signed" >&2; exit 1; }
+"$HELPER" --version
+
 echo "==> designated requirement"
 codesign -d -r- "$APP" 2>&1 | grep designated || true
 ZIP="dist/Cadence-$VERSION-macOS.zip"

@@ -89,7 +89,7 @@ outside the bundle, so replacing the app never touches it.
   refuse to proceed, the app falls back to an in-memory database, and every list
   goes empty — which reads exactly like total data loss. `repairOrphans` now
   clears unreachable rows at startup and says so, but the fix is not to do it:
-  use the app, `cadence://`, or the MCP endpoint.
+  use the app or the `cadence` command, both of which open with foreign keys on.
 - **Never edit or rename a shipped migration.** Users who ran it never run it
   again. Add a new one. `testShippedMigrationIdentifiersAreStable` guards this.
 - The updater snapshots and verifies the database before every install.
@@ -185,9 +185,7 @@ finds it far faster than reading the code.
 - `Scheduling/` — `FreeBusy`, `SlotFinder`. **All availability maths is
   deterministic Swift**, and was before there was anything to be deterministic
   *for*: nothing ever asked a model when you were free, only which of the slots
-  it had been handed to take. Unused by the app right now — the "Find a Slot"
-  button went with the AI actions — and kept because it is the thing
-  `cadence free` should be built on.
+  it had been handed to take. No longer unused: `cadence free` is built on it.
 
   **There are no working hours.** A start hour, an end hour and a weekends
   flag came out in 0.14.0: three settings nobody changed, bounding a search
@@ -200,6 +198,8 @@ finds it far faster than reading the code.
   `CalendarLayout.assumedStartHour`; the grid itself opens an hour above the
   earliest block actually on the day, which is why `openingHour` returns the
   assumed hour unchanged for an empty day rather than an hour before it.
+- `CLI/` — the `cadence` command. See below.
+
 **There is no AI in the app.** Chat, the persona system, the memory store and
 its Knowledge workspace, the three unattended runs, the MCP server and the
 proposal review it fed all went in 0.14.0 — about 10,000 lines. Not because
@@ -208,10 +208,121 @@ will not come and tune ours. What replaces it is the `cadence` command line,
 so *their* agent can drive this app with no port, no token and no pairing.
 
 Two consequences to hold on to. Writes from outside no longer stage into a
-proposal for review — the undo stack is the safety net, and one action is
-already one undo step. And the `ai_run`, `memory`, `skill` and
+proposal for review. And the `ai_run`, `memory`, `skill` and
 `approved_command` tables are still in the schema: a shipped migration is
 never edited, so they stay, unused and harmless.
+
+## The `cadence` command
+
+Target `CadenceCLI`, product `cadence`, sources in `Cadence/CLI/`. It shares
+`Domain/`, `Scheduling/` and the four repositories with the app and composes
+them directly — there is no second implementation of "one task, one date, one
+block" to drift from the first. `AppModel` is the app's alone.
+
+Three naming traps, all paid for in a single afternoon:
+
+- A target called `cadence` beside one called `Cadence` **shares its build
+  directory** on a case-insensitive volume, and the app ends up trying to link
+  the tool's object files. Hence `CadenceCLI` with `PRODUCT_NAME: cadence`.
+- Same for the module: a `cadence.swiftmodule` is the same file as
+  `Cadence.swiftmodule`, and the symptom is the *test target* failing with
+  `no such module 'Cadence'` — nothing points at the CLI. Hence
+  `PRODUCT_MODULE_NAME: CadenceCLI`.
+- The app target must **exclude `CLI/**`** or `main.swift` collides with
+  `@main` and the app does not build at all. And `enum Commands` collides with
+  SwiftUI's `Commands` protocol, which is why the tree is `CommandTree` — the
+  same collision `Metrics` was renamed to avoid.
+
+**The commands are data, not a `switch`.** `CommandSpec`/`ArgSpec` drive
+parsing, `--help` and `cadence schema` from one declaration. That is the
+feature: an agent reads `schema` once and knows the tool, and a help text
+written beside a parser written separately is two descriptions of one thing
+where the one nobody runs goes stale. `testHelpAndSchemaAgree` and
+`testEveryCommandDocumentsItself` hold it.
+
+Conventions worth not relitigating:
+
+- `--json` on everything, and **the JSON is the contract** — the plain text may
+  change. Errors go to stderr even in JSON mode, so a caller reading stdout
+  cannot mistake an explanation for an answer. Exit 0 / 1 (failure) / 2 (bad
+  command line).
+- Ids print as 8 characters and any unambiguous prefix is accepted, matched
+  with `LIKE` because an id that has been through a model comes back
+  lower-cased. A full `cadence://show?id=…` is accepted too.
+- Both input forms: the capture grammar (`#tag @project !high ~45m tomorrow
+  2pm`) **and** explicit flags, with **flags winning**. An agent reaching for
+  the shorthand and then adding a flag to be sure must get what the flag says.
+- A missing **tag** is created; a missing **project** is an error naming the
+  ones that exist. A new label costs nothing; a typo that invents a place for
+  work to disappear into costs a lot.
+- `--now` exists so every test means the same thing tomorrow. `CADENCE_DB`
+  (and `--db`) point at a scratch file — **the app honours it too**, which is
+  the only way to watch a command land in a running window without doing it to
+  somebody's real tasks.
+- `cadence schema` and `--help` must touch no database. An agent reads the
+  schema before it has been given anything.
+
+**`cadence sync` is the one command that delegates**, via `cadence://sync`,
+because EventKit access is granted to an application and not to a command. It
+says so rather than quietly doing nothing.
+
+**Writes from the command line are not in the undo stack.** `mutate` is in
+`AppModel`, which the CLI does not have. So `task rm` is the only thing here
+that cannot be taken back, and it refuses without `--force` when there are
+subtasks or recorded time — offering `--status cancelled` instead.
+
+### Keeping the window honest
+
+`ExternalChangeWatch` polls `PRAGMA data_version`, because `ValueObservation`
+is per-*connection*: without it the app shows a list that no longer matches
+the database, and an agent that filed three tasks looks from the window like it
+did nothing. Being told "it worked" while the screen disagrees is worse than an
+error.
+
+It reloads on **any** change, including the app's own. Two attempts to filter
+those out both failed and should not be tried a third time: a `DatabasePool`
+holds a writer plus readers, so to the reader doing the asking the pool's own
+writer is "another connection"; subtracting a count of local commits needs
+`data_version` to move by exactly one per commit, which SQLite does not
+promise; and refreshing the baseline after each local commit races with an
+external one landing in between and silently drops it.
+`testAMixOfLocalAndExternalWritesReloads` caught the subtracting version doing
+exactly that. A redundant reload is six indexed queries at most every two
+seconds, and local writes are user-paced — the notes field is debounced and
+the title commits on submit.
+
+A file-system watch on the `-wal` is the obvious approach and is wrong twice
+over: the WAL is replaced on checkpoint, invalidating the descriptor, and it is
+written during our own commits with no way at all to tell whose write it was.
+
+The watch drives its own cadence off `NSApplication` activation rather than
+being driven by a view, for the `TaskDetailPanelController` reason: SwiftUI
+stops running the tasks in a minimised window. It **slows down** in the
+background rather than stopping, because the menu bar's count is on screen
+with the app behind everything else.
+
+### Shipping it
+
+The binary rides inside the app at `Contents/Helpers/cadence`, and what goes
+into `/usr/local/bin` is a **symlink** to it. That is the whole update story:
+replacing the app replaces the tool, where a copy would leave somebody running
+last month's tool against this month's database. `CommandLineTool` keeps **no**
+mirrored flag in `Preferences`, for the `LaunchAtLogin` reason — a symlink can
+be removed by anything, and a remembered "installed" goes on claiming it is
+there for somebody whose shell says `command not found`.
+
+Nothing at build time fails if the copy phase is dropped; the only symptom
+would be a shipped release whose Settings panel says the tool is unavailable
+and whose every existing symlink breaks. `release.sh` checks for it and
+`testTheToolIsActuallyInsideTheAppBeingTested` checks the test host.
+
+`CLITests` runs the **real binary** against a scratch database via
+`CADENCE_DB`. Black box on purpose: the thing worth testing is what an agent
+gets — exit code, JSON shape, the text of the error. Two traps in that harness,
+both hit: the test bundle is embedded at `Contents/PlugIns/`, so the binary is
+*not* its sibling (it climbs until it finds one); and a skip thrown in
+`setUpWithError` still runs teardown, so anything torn down there must tolerate
+never having been set up.
 
 - `Calendar/` — EventKit. Read as busy time; published to a dedicated calendar
   that **cannot be made read-only** (no such API), so the database wins and

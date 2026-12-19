@@ -28,9 +28,22 @@ targets:
     platform: macOS
     sources:
       - path: Cadence
+        # The CLI is its own target. Left in, its `main.swift` collides with
+        # the app's `@main` and the app cannot build at all.
+        excludes:
+          - CLI/**
     dependencies:
       - package: GRDB
         product: GRDB
+      # The tool ships inside the app, in Contents/Helpers. One zip carries
+      # both, so an update replaces the command line along with the window and
+      # a symlink into /usr/local/bin never has to be re-pointed.
+      - target: CadenceCLI
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.xiaochen.Cadence
@@ -41,6 +54,47 @@ targets:
         COMBINE_HIDPI_IMAGES: YES
         ENABLE_PREVIEWS: YES
         SWIFT_EMIT_LOC_STRINGS: YES
+
+  # Named CadenceCLI rather than `cadence`: a target differing from `Cadence`
+  # only in case shares its build directory on a case-insensitive volume, and
+  # the app then tries to link the tool's object files. `PRODUCT_NAME` is what
+  # the binary is called.
+  #
+  # The command line Cadence is driven by, from a shell or somebody's own
+  # agent. It shares Domain, Scheduling and the repositories with the app, so
+  # the invariants hold identically whichever writes — rather than a second
+  # implementation of "a task has one date and one block" drifting from the
+  # first. Nothing UI-shaped is listed: `AppModel` is the app's, and the CLI
+  # composes the repositories directly inside one transaction, the same way
+  # `mutate` does.
+  CadenceCLI:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Cadence/CLI
+      - path: Cadence/Domain
+      - path: Cadence/Scheduling
+      - path: Cadence/Store/AppDatabase.swift
+      - path: Cadence/Store/TodoRepository.swift
+      - path: Cadence/Store/CatalogRepository.swift
+      - path: Cadence/Store/ProgressRepository.swift
+    dependencies:
+      - package: GRDB
+        product: GRDB
+    settings:
+      base:
+        PRODUCT_NAME: cadence
+        # The *binary* is `cadence`; the *module* must not be, because a
+        # `cadence.swiftmodule` beside the app's `Cadence.swiftmodule` is the
+        # same file on a case-insensitive volume — and the test target then
+        # cannot import Cadence at all.
+        PRODUCT_MODULE_NAME: CadenceCLI
+        PRODUCT_BUNDLE_IDENTIFIER: dev.xiaochen.cadence
+        SWIFT_VERSION: "5.0"
+        # So `cadence --version` reports the version `release.sh` bumped,
+        # rather than a second copy of it in Swift going stale.
+        GENERATE_INFOPLIST_FILE: YES
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
 
   CadenceTests:
     type: bundle.unit-test
@@ -61,6 +115,7 @@ schemes:
     build:
       targets:
         Cadence: all
+        CadenceCLI: all
         CadenceTests: [test]
     run:
       config: Debug

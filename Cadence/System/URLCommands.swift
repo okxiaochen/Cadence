@@ -1,16 +1,16 @@
 import AppKit
 import Foundation
 
-/// `cadence://` — the scripting entry point.
+/// `cadence://` — what gets the *app* to do something.
 ///
-/// This is for humans and their launchers: a Raycast script, a shell alias, a
-/// git hook. Agents should use the MCP endpoint instead (`ExternalAgentService`),
-/// which is a real protocol with structured results; a URL can only fire and
-/// forget, and cannot answer a question.
+/// For humans and their launchers: a Raycast script, a shell alias, a git hook.
+/// Anything that wants an answer back should use the `cadence` command instead,
+/// which reads the database directly and returns JSON; a URL can only fire and
+/// forget.
 ///
-/// Everything goes through the same `CaptureParser` and `AppModel` as typing
-/// into the composer, so a task filed from a script is indistinguishable from
-/// one filed by hand — including undo.
+/// Everything here goes through the same `CaptureParser` and `AppModel` as
+/// typing into the composer, so a task filed from a script is indistinguishable
+/// from one filed by hand — including undo.
 enum URLCommand {
     case add(String)
     case start(taskID: String?)
@@ -18,6 +18,10 @@ enum URLCommand {
     case show(taskID: String)
     case report
     case settings
+    /// `cadence sync` — reconciling the Reminders mirror needs EventKit, which
+    /// is granted to an application and not to a command, so the command hands
+    /// the job here.
+    case sync
 
     /// `cadence://add?text=Fix%20the%20thing%20%23bug%20~1h%20tomorrow`
     ///
@@ -49,6 +53,8 @@ enum URLCommand {
             self = .show(taskID: id)
         case "report":
             self = .report
+        case "sync":
+            self = .sync
         case "settings", "preferences":
             self = .settings
         default:
@@ -104,6 +110,13 @@ enum URLCommandHandler {
             NSApp.activate(ignoringOtherApps: true)
             openWindow("report")
             return true
+
+        case .sync:
+            // Deliberately does not activate: `cadence sync` is something a
+            // script runs, and a terminal losing focus to a window nobody asked
+            // for is the behaviour that makes people stop running the script.
+            Task { await model.syncReminders() }
+            return false
 
         case .settings:
             // So "where do I set that?" can be answered with something to

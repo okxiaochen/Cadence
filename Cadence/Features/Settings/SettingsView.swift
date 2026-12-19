@@ -72,6 +72,10 @@ private struct PlanningSettings: View {
                 }
             }
 
+            Section("Command line") {
+                CommandLineToolRow()
+            }
+
             Section("Scheduling") {
                 Picker("Snap to", selection: $preferences.snapMinutes) {
                     ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) min").tag($0) }
@@ -105,6 +109,7 @@ private struct PlanningSettings: View {
         .formStyle(.grouped)
         .onAppear { launch.refresh() }
     }
+
 }
 
 private struct CalendarSettings: View {
@@ -447,5 +452,89 @@ private struct AppearanceSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Offers to put `cadence` on the PATH, and says plainly what it did.
+///
+/// Reads the file system every time it appears rather than keeping a flag:
+/// the symlink is the record, and it can be removed by anything. See
+/// `CommandLineTool` for why it is a symlink and not a copy.
+private struct CommandLineToolRow: View {
+    @State private var status = CommandLineTool.status
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.regular) {
+            switch status {
+            case .installed:
+                LabeledContent("Installed") {
+                    HStack(spacing: Metrics.regular) {
+                        Text(CommandLineTool.installPath)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                        Button("Remove") { act(CommandLineTool.uninstall) }
+                            .controlSize(.small)
+                    }
+                }
+
+            case .notInstalled:
+                LabeledContent("cadence") {
+                    HStack(spacing: Metrics.regular) {
+                        Button("Install") { act(CommandLineTool.install) }
+                            .controlSize(.small)
+                        Button("Copy Command") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(
+                                CommandLineTool.manualCommand, forType: .string
+                            )
+                        }
+                        .controlSize(.small)
+                    }
+                }
+
+            case .foreign(let destination):
+                LabeledContent("Already there") {
+                    Text("Something else owns \(CommandLineTool.installPath) — "
+                         + "it points at \(destination). Left alone.")
+                }
+                .font(.caption)
+
+            case .missingFromBundle:
+                LabeledContent("Unavailable") {
+                    Text("This build does not contain the command line tool.")
+                }
+                .font(.caption)
+            }
+
+            Text("Lets your own AI, or a shell script, drive Cadence. "
+                 + "`cadence schema` prints every command as JSON.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            if let failure {
+                Text(failure)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+            }
+        }
+        .onAppear { status = CommandLineTool.status }
+    }
+
+    private func act(_ work: () throws -> Void) {
+        failure = nil
+        do {
+            try work()
+        } catch {
+            // Both halves: what went wrong and the command that works anyway.
+            // "Operation not permitted" on its own leaves somebody stuck.
+            var message = error.localizedDescription
+            if let recovery = (error as? LocalizedError)?.recoverySuggestion {
+                message += "\n" + recovery
+            }
+            failure = message
+        }
+        status = CommandLineTool.status
     }
 }
