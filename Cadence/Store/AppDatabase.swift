@@ -59,6 +59,18 @@ final class AppDatabase {
         }
     }
 
+    /// Whether `CADENCE_DB` has pointed this process at a scratch file.
+    ///
+    /// A scratch database is for trying things, and what is tried there must
+    /// stay there. Preferences are per bundle id, not per database, so a run
+    /// against a scratch file still reads "mirror to Reminders: on" from the
+    /// real app's settings — and would then publish made-up tasks to the real
+    /// Reminders list, the real calendar and the real notification centre,
+    /// which reach the phone. Everything that leaves the process asks this.
+    static var isScratch: Bool {
+        !(ProcessInfo.processInfo.environment["CADENCE_DB"] ?? "").isEmpty
+    }
+
     /// The real on-disk database: ~/Library/Application Support/Cadence/cadence.sqlite
     static func onDisk() throws -> AppDatabase {
         // `CADENCE_DB` points both halves at the same scratch file, which is

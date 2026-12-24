@@ -59,7 +59,7 @@ extension AppModel {
     /// Publishes the sync window to Apple Calendar. Cheap and idempotent when
     /// nothing changed, so it is safe to call after every mutation.
     func publishToCalendar() {
-        guard calendarSync.isEnabled else { return }
+        guard calendarSync.isEnabled, !AppDatabase.isScratch else { return }
         let report = calendarSync.reconcile()
         eventKit.managedCalendarID = calendarSync.managedCalendarID
         if let error = calendarSync.lastError { errorMessage = error }
@@ -188,7 +188,7 @@ extension AppModel {
     /// Prefers the in-memory copy, but falls back to the database — the
     /// observation may not have delivered yet when a block is created and
     /// immediately acted on.
-    private func block(withID blockID: String) -> TimeBlock? {
+    func block(withID blockID: String) -> TimeBlock? {
         if let known = scheduledBlocks.first(where: { $0.id == blockID }) {
             return known.block
         }
@@ -228,7 +228,7 @@ extension AppModel {
     /// Coalesced like the calendar publish: a burst of edits, or the burst of
     /// store-changed notifications our own writes cause, makes one pass.
     func scheduleRemindersSync() {
-        guard remindersSync.isEnabled else { return }
+        guard remindersSync.isEnabled, !AppDatabase.isScratch else { return }
         remindersTask?.cancel()
         remindersTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 500_000_000)
@@ -244,6 +244,7 @@ extension AppModel {
     /// Anything that went wrong *after* access was granted still speaks up
     /// either way, because that is news.
     func syncReminders(asked: Bool = true) async {
+        guard !AppDatabase.isScratch else { return }
         await remindersSync.reconcile(.init(
             complete: { [weak self] ids in self?.completeFromReminders(ids) },
             capture: { [weak self] items in self?.captureFromReminders(items) ?? [] }

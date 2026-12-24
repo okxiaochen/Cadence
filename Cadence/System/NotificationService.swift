@@ -106,6 +106,9 @@ final class NotificationService: NSObject {
 
     /// Rebuilds every pending reminder from the current agenda.
     func reschedule(from items: [AgendaItem], now: Date = Date()) async {
+        // Before the removal below, not after it: pending requests belong to
+        // the bundle id, so a scratch run would clear the real app's.
+        guard !AppDatabase.isScratch else { return }
         center.removeAllPendingNotificationRequests()
         guard isEnabled, authorization == .authorized else { return }
 

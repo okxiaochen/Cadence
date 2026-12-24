@@ -1,0 +1,987 @@
+// Drives the page-drawn interface the way a hand would, and checks what the
+// database says afterwards.
+//
+//   scripts/web-dev.sh --reseed      a scratch copy of the app on made-up tasks
+//   scripts/web-test.sh              this, against it
+//
+// It moves a real pointer in WebKit — the engine the app's window uses — and
+// reads the result back from the app, not from the page. A drag that draws a
+// convincing ghost and then files the block an hour off fails here.
+//
+// Every check undoes what it did, so the checks can run in any order and a
+// second run starts from the same tasks as the first.
+
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+
+const require = createRequire((process.env.CADENCE_PW || process.cwd()) + '/');
+const { webkit } = require('playwright');
+
+const base = process.env.CADENCE_WEB_URL || 'http://127.0.0.1:8791';
+const shots = process.env.CADENCE_SHOTS || '';
+const only = process.argv.slice(2);
+if (shots) mkdirSync(shots, { recursive: true });
+
+const MIN = 60000;
+const results = [];
+let page;
+
+// ---- Talking to the app ----------------------------------------------------
+
+const state = async () => (await fetch(base + '/api/state')).json();
+const call = async (action, args = {}) => {
+  const reply = await (await fetch(base + '/api/call', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, args }),
+  })).json();
+  if (!reply.ok) throw new Error(`${action}: ${reply.error}`);
+  return reply.result;
+};
+
+const allTasks = (s) => s.sections.flatMap((section) => section.items);
+const task = (s, title) => {
+  const found = allTasks(s).find((item) => item.title === title);
+  if (!found) throw new Error(`no task titled "${title}" in ${s.query.title}`);
+  return found;
+};
+const entry = (s, title) => s.calendar.entries.find((item) => item.kind === 'block' && item.title === title);
+// The grid's columns for today, tomorrow and the day after, and the scale
+// that puts all three on screen. A week does unless today is late in it; then
+// three days starting today do. Set once, before the first check.
+let D = [2, 3, 4];
+let SCALE = 'week';
+// "23@16:00" for 4 pm on the day `offset` days from today.
+const at = (offset, time) => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getDate()}@${time}`; };
+const clock = (ms) => { const d = new Date(ms); return `${d.getDate()}@${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+// What the tasks are, leaving out what is merely selected or on show: a
+// press selects before it drags, and that is a new version of the state long
+// before the drop has been filed.
+// Keys sorted, because the app does not promise an order for them and two
+// snapshots of the same tasks would otherwise look different.
+const stable = (value) => JSON.stringify(value, (_, v) => (
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
+const data = (s) => stable([s.sections, s.calendar.entries, s.calendar.allDay, s.sidebar]);
+
+// Until the app's tasks differ from `before`, or it gives up.
+async function changed(before, what = 'a change') {
+  for (let i = 0; i < 60; i += 1) {
+    const now = await state();
+    if (data(now) !== data(before)) { await settle(now.version); return now; }
+    await page.waitForTimeout(50);
+  }
+  throw new Error(`nothing changed: ${what}`);
+}
+
+// Until the app's state answers to `test`. The snapshot is rebuilt a frame
+// after a change, so the state read straight after a call is the old one.
+async function until(test, what) {
+  for (let i = 0; i < 60; i += 1) {
+    const now = await state();
+    if (test(now)) return now;
+    await page.waitForTimeout(50);
+  }
+  throw new Error(`never happened: ${what}`);
+}
+
+// Until the page has drawn that version.
+async function settle(version) {
+  await page.waitForFunction((v) => window.C && C.state && C.state.version >= v && !C.settling, version, { timeout: 4000 });
+  await page.waitForTimeout(60);
+}
+
+async function undo(times = 1) {
+  for (let i = 0; i < times; i += 1) {
+    const before = await state();
+    await call('undo');
+    await changed(before, 'undo');
+  }
+}
+
+// ---- Where things are on the page -----------------------------------------
+
+const box = async (selector) => {
+  const b = await page.locator(selector).first().boundingBox();
+  if (!b) throw new Error(`nothing on screen matches ${selector}`);
+  return b;
+};
+const centre = async (selector) => { const b = await box(selector); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+const row = (id) => `.row[data-id="${id}"]`;
+const block = (id) => `.entry.block[data-block="${id}"]`;
+
+// The point on the grid for a day column and a time, scrolling it into view.
+async function gridPoint(day, minutes, { scroll = true } = {}) {
+  return page.evaluate(({ day, minutes, scroll }) => {
+    const g = C.grid();
+    if (scroll) {
+      const y = minutes / 60 * g.hh;
+      if (y < g.scroll.scrollTop + 60 || y > g.scroll.scrollTop + g.scroll.clientHeight - 60) {
+        g.scroll.scrollTop = Math.max(0, y - g.scroll.clientHeight / 2);
+      }
+    }
+    const fresh = C.grid();
+    return {
+      x: fresh.rect.left + (day + 0.5) * fresh.colWidth,
+      y: fresh.rect.top + minutes / 60 * fresh.hh,
+    };
+  }, { day, minutes, scroll });
+}
+
+// Press, travel, and optionally look at the page before letting go.
+async function drag(from, to, { steps = 12, during, hold = 0, release = true } = {}) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  for (let i = 1; i <= steps; i += 1) {
+    await page.mouse.move(from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps);
+  }
+  await page.waitForTimeout(40 + hold);
+  const seen = during ? await during() : undefined;
+  if (release) await page.mouse.up();
+  return seen;
+}
+
+const ghost = () => page.evaluate(() => {
+  const node = document.querySelector('.cal-overlay .ghost');
+  const guide = document.querySelector('.cal-overlay .guide');
+  return node ? { label: node.querySelector('b').textContent, guide: guide ? guide.textContent : null, line: !!guide } : null;
+});
+
+// ---- The checks ------------------------------------------------------------
+
+function expect(actual, wanted, what) {
+  const a = JSON.stringify(actual); const w = JSON.stringify(wanted);
+  if (a !== w) throw new Error(`${what}: got ${a}, wanted ${w}`);
+}
+function ok(condition, what) { if (!condition) throw new Error(what); }
+
+const checks = [];
+const check = (name, body) => checks.push({ name, body });
+
+check('a task dragged onto the grid shows where it will land, and lands there', async () => {
+  const before = await state();
+  const moving = task(before, 'Reply to Mina about the lease');
+  const to = await gridPoint(D[0], 16 * 60);
+  const seen = await drag(await centre(row(moving.id)), to, { during: ghost });
+  ok(seen, 'no landing block was drawn while over the grid');
+  expect(seen.label, '4:00 – 4:15 PM', 'label on the landing block');
+  ok(seen.line, 'no line across to the hours');
+  const after = await changed(before, 'the block');
+  const placed = task(after, moving.title).block;
+  ok(placed, 'the task has no block after the drop');
+  expect([clock(placed.start), clock(placed.end)], [at(0, '16:00'), at(0, '16:15')], 'where it was filed');
+  await undo();
+  ok(!task(await state(), moving.title).block, 'undo left the block in place');
+});
+
+check('a drop between lines snaps to the nearest quarter hour', async () => {
+  const before = await state();
+  const moving = task(before, 'Fix the sidebar width jump');
+  const to = await gridPoint(D[2], 13 * 60 + 22);
+  const seen = await drag(await centre(row(moving.id)), to, { during: ghost });
+  expect(seen && seen.label, '1:15 – 1:45 PM', 'label on the landing block');
+  const after = await changed(before);
+  const found = entry(after, moving.title);
+  expect([found.day, clock(found.start), clock(found.end)], [D[2], at(2, '13:15'), at(2, '13:45')], 'where it was filed');
+  await undo();
+});
+
+check('a task with no estimate gets the default length', async () => {
+  const before = await state();
+  const moving = task(before, 'Book the dentist');
+  const to = await gridPoint(D[1], 16 * 60 + 30);
+  await drag(await centre(row(moving.id)), to);
+  const after = await changed(before);
+  const placed = entry(after, moving.title);
+  expect([placed.day, (placed.end - placed.start) / MIN], [D[1], before.prefs.defaultEstimate], 'day and length in minutes');
+  await undo();
+});
+
+check('a block moves to another day and time, keeping its length and the point it was held by', async () => {
+  const before = await state();
+  const moving = entry(before, 'Review calendar drag behaviour');   // today 14:00–15:00
+  const from = await gridPoint(D[0], 14 * 60 + 30);                      // held by its middle
+  const to = await gridPoint(D[2], 11 * 60 + 30, { scroll: false });     // so its top goes to 11:00
+  const seen = await drag(from, to, { during: ghost });
+  expect(seen && seen.label, '11:00 AM – 12:00 PM', 'label while moving');
+  const after = await changed(before);
+  const found = entry(after, moving.title);
+  expect([found.day, clock(found.start), clock(found.end)], [D[2], at(2, '11:00'), at(2, '12:00')], 'where it was filed');
+  await undo();
+  const back = entry(await state(), moving.title);
+  expect([back.day, clock(back.start)], [D[0], at(0, '14:00')], 'after undo');
+});
+
+check('pulling the bottom edge makes a block longer, and the estimate follows', async () => {
+  const before = await state();
+  const moving = entry(before, 'Review calendar drag behaviour');
+  await gridPoint(D[0], 14 * 60 + 30);
+  const b = await box(block(moving.id));
+  const to = await gridPoint(D[0], 16 * 60 + 15, { scroll: false });
+  const seen = await drag({ x: b.x + b.width / 2, y: b.y + b.height - 2 }, { x: to.x + 60, y: to.y }, { during: ghost });
+  expect(seen && seen.label, '2:00 – 4:15 PM · 2h 15m', 'label while resizing');
+  expect(seen.guide, '4:15 PM', 'the margin reads the edge being moved');
+  const after = await changed(before);
+  const found = entry(after, moving.title);
+  expect([found.day, clock(found.start), clock(found.end)], [D[0], at(0, '14:00'), at(0, '16:15')], 'where it ended up');
+  expect(task(after, moving.title).estimate, 135, 'estimate');
+  await undo();
+});
+
+check('pulling the top edge moves the start and leaves the end alone', async () => {
+  const before = await state();
+  const moving = entry(before, 'Review calendar drag behaviour');
+  await gridPoint(D[0], 14 * 60);
+  const b = await box(block(moving.id));
+  const to = await gridPoint(D[0], 13 * 60 + 15, { scroll: false });
+  await drag({ x: b.x + b.width / 2, y: b.y + 2 }, to);
+  const after = await changed(before);
+  const found = entry(after, moving.title);
+  expect([clock(found.start), clock(found.end)], [at(0, '13:15'), at(0, '15:00')], 'where it ended up');
+  await undo();
+});
+
+check('a fifteen-minute block can still be resized from its bottom edge', async () => {
+  const before = await state();
+  const moving = entry(before, 'Call the bank');   // tomorrow 11:00–11:15
+  await gridPoint(D[1], 11 * 60);
+  const b = await box(block(moving.id));
+  const to = await gridPoint(D[1], 12 * 60, { scroll: false });
+  await drag({ x: b.x + b.width / 2, y: b.y + b.height - 1 }, to);
+  const after = await changed(before);
+  const found = entry(after, moving.title);
+  expect([clock(found.start), clock(found.end)], [at(1, '11:00'), at(1, '12:00')], 'where it ended up');
+  await undo();
+});
+
+check('a fifteen-minute block can still be moved by its middle', async () => {
+  const before = await state();
+  const moving = entry(before, 'Call the bank');
+  await gridPoint(D[1], 11 * 60);
+  const from = await centre(block(moving.id));
+  const to = await gridPoint(D[1], 12 * 60 + 7, { scroll: false });
+  await drag(from, { x: to.x, y: to.y });
+  const after = await changed(before);
+  const found = entry(after, moving.title);
+  expect((found.end - found.start) / MIN, 15, 'length after a move');
+  expect(clock(found.start), at(1, '12:00'), 'where it went');
+  await undo();
+});
+
+check('a block dragged back onto the list comes off the calendar', async () => {
+  const before = await state();
+  const moving = entry(before, 'Draft the release notes');
+  await gridPoint(D[0], 10 * 60);
+  const from = await centre(block(moving.id));
+  const list = await box('.pane.list .list-scroll');
+  const hint = await drag(from, { x: list.x + list.width / 2, y: list.y + list.height * 0.6 }, {
+    during: () => page.evaluate(() => getComputedStyle(document.querySelector('.unschedule-hint')).display !== 'none'),
+  });
+  ok(hint, 'nothing on the list said that dropping there takes it off the calendar');
+  const after = await changed(before);
+  ok(!entry(after, moving.title), 'the block is still on the grid');
+  ok(task(after, moving.title), 'the task itself went away');
+  await undo();
+  ok(entry(await state(), moving.title), 'undo did not put the block back');
+});
+
+check('a task dropped on a day heading gets that day and no time', async () => {
+  const before = await state();
+  const moving = task(before, 'Fix the sidebar width jump');
+  const head = await centre(`[data-dayhead="${D[2]}"]`);
+  await drag(await centre(row(moving.id)), head);
+  const after = await changed(before);
+  const lane = after.calendar.allDay[D[2]].tasks.map((item) => item.title);
+  ok(lane.includes(moving.title), `that day's lane holds ${JSON.stringify(lane)}`);
+  await undo();
+});
+
+check('holding a drag at the bottom of the grid scrolls it', async () => {
+  const before = await state();
+  const moving = task(before, 'Book the dentist');
+  const view = await box('.cal-scroll');
+  await page.evaluate(() => { document.querySelector('.cal-scroll').scrollTop = 300; });
+  const top = () => page.evaluate(() => document.querySelector('.cal-scroll').scrollTop);
+  const start = await top();
+  const edge = { x: view.x + view.width * 0.6, y: view.y + view.height - 8 };
+  const scrolled = await drag(await centre(row(moving.id)), edge, { hold: 500, during: top, release: false });
+  ok(scrolled > start + 40, `scrolled from ${start} to ${scrolled}`);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  ok(data(await state()) === data(before), 'Escape should leave every task as it was');
+  ok(!(await page.locator('.drag-chip').count()), 'the drag chip outlived the drag');
+});
+
+check('rows reorder by dragging', async () => {
+  const before = await state();
+  const titles = (s) => allTasks(s).map((item) => item.title);
+  const moving = task(before, 'Book the dentist');
+  const anchor = task(before, 'Buy a birthday present for Sam');
+  const b = await box(row(anchor.id));
+  const line = await drag(await centre(row(moving.id)), { x: b.x + 120, y: b.y + b.height - 6 }, {
+    during: () => page.locator('.row.drop-after').count(),
+  });
+  expect(line, 1, 'rows showing an insertion line');
+  const after = await changed(before);
+  const order = titles(after);
+  expect(order.indexOf(moving.title), order.indexOf(anchor.title) + 1, 'position after the drop');
+  await undo();
+  expect(titles(await state()), titles(before), 'order after undo');
+});
+
+check('a task dropped on a project in the sidebar moves there', async () => {
+  const before = await state();
+  const moving = task(before, 'Renew the domain');
+  const reading = before.sidebar.projects.find((project) => project.name === 'Reading');
+  const target = await centre(`.sb-item[data-list="project.${reading.id}"]`);
+  const lit = await drag(await centre(row(moving.id)), target, { during: () => page.locator('.sb-item.drop').count() });
+  expect(lit, 1, 'sidebar rows lit as a target');
+  const after = await changed(before);
+  expect(task(after, moving.title).project.name, 'Reading', 'project');
+  await undo();
+});
+
+check('the three layouts change the panes and never the window', async () => {
+  const widths = () => page.evaluate(() => ({
+    list: Math.round(document.querySelector('.pane.list').getBoundingClientRect().width),
+    cal: Math.round(document.querySelector('.pane.cal').getBoundingClientRect().width),
+    main: Math.round(document.querySelector('.main').getBoundingClientRect().width),
+    window: innerWidth,
+    switchRight: Math.round(innerWidth - document.querySelector('.layout-switch').getBoundingClientRect().right),
+  }));
+  const press = async (layout) => { await page.click(`[data-action="set-layout"][data-layout="${layout}"]`); await page.waitForTimeout(450); return widths(); };
+  const split = await widths();
+  const calendar = await press('calendar');
+  expect([calendar.list, calendar.cal, calendar.window], [0, calendar.main, split.window], 'calendar alone');
+  await until((s) => s.ui.layout === 'calendar', 'the app remembering the layout');
+  const list = await press('list');
+  expect([list.list, list.cal, list.window], [list.main, 0, split.window], 'list alone');
+  const again = await press('split');
+  expect([again.list, again.cal], [split.list, split.cal], 'back to side by side');
+  expect([calendar.switchRight, list.switchRight, again.switchRight], [split.switchRight, split.switchRight, split.switchRight], 'the switch stays in its corner');
+});
+
+check('the sidebar folds away and comes back, and its edge can be dragged', async () => {
+  const width = () => page.evaluate(() => {
+    const r = document.querySelector('.sidebar').getBoundingClientRect();
+    return { visible: Math.round(Math.max(0, r.right)), main: Math.round(document.querySelector('.main').getBoundingClientRect().left) };
+  });
+  const open = await width();
+  await page.click('.sidebar [data-action="toggle-sidebar"]');
+  await page.waitForTimeout(450);
+  expect(await width(), { visible: 0, main: 0 }, 'folded');
+  await until((s) => s.ui.sidebar === false, 'the app remembering the sidebar is folded');
+  await page.click('.pane.first [data-action="toggle-sidebar"]');
+  await page.waitForTimeout(450);
+  expect(await width(), open, 'unfolded');
+  const handle = await centre('[data-resize="sidebar"]');
+  await drag(handle, { x: handle.x + 50, y: handle.y });
+  await page.waitForTimeout(400);
+  expect((await width()).visible, open.visible + 50, 'after dragging its edge 50 to the right');
+  await until((s) => s.ui.sizes.sidebar === open.visible + 50, 'the app remembering the new width');
+  await page.reload();
+  await page.waitForSelector('.row[data-id]');
+  expect((await width()).visible, open.visible + 50, 'the width after the page is loaded again');
+  const moved = await centre('[data-resize="sidebar"]');
+  await drag(moved, { x: moved.x - 50, y: moved.y });
+  await page.waitForTimeout(400);
+});
+
+check('a window too narrow for the sidebar gives it up and keeps the layout whole', async () => {
+  const measure = () => page.evaluate(() => {
+    const right = (selector) => Math.round(document.querySelector(selector).getBoundingClientRect().right);
+    const width = (selector) => Math.round(document.querySelector(selector).getBoundingClientRect().width);
+    return {
+      sidebar: Math.max(0, right('.sidebar')), main: Math.round(document.querySelector('.main').getBoundingClientRect().left),
+      list: width('.pane.list'), cal: width('.pane.cal'), switchInside: right('.layout-switch') <= innerWidth,
+    };
+  });
+  const wide = await measure();
+  try {
+    await page.setViewportSize({ width: 660, height: 600 });
+    await page.waitForTimeout(450);
+    const narrow = await measure();
+    expect([narrow.sidebar, narrow.main, narrow.switchInside], [0, 0, true], 'sidebar, content edge, and whether the switch is on screen');
+    ok(narrow.list >= 280 && narrow.cal >= 360, `panes were ${narrow.list} and ${narrow.cal} wide`);
+
+    // The scales lost their buttons to the squeeze; the title has them now.
+    ok(!(await page.locator('.segmented.scales').isVisible()), 'the scale buttons are still showing');
+    await page.click('.cal-title');
+    await page.locator('.menu .menu-item', { hasText: /^Day$/ }).click();
+    await until((s) => s.calendar.days.length === 1, 'one day on the grid');
+    await page.click('.cal-title');
+    await page.locator('.menu .menu-item', { hasText: SCALE === 'week' ? 'Week' : '3 Days' }).click();
+    await until((s) => s.calendar.scale === SCALE, 'the scale it started on');
+    await page.waitForTimeout(150);
+
+    await page.click('.pane.first [data-action="toggle-sidebar"]');
+    await page.waitForTimeout(400);
+    const over = await measure();
+    expect([over.sidebar, over.main], [wide.sidebar, 0], 'the sidebar over the content, which has not moved');
+    ok((await state()).ui.sidebar, 'sliding it over was saved as a setting');
+
+    await page.mouse.click(640, 400);
+    await page.waitForTimeout(400);
+    expect((await measure()).sidebar, 0, 'after pressing on the content');
+  } finally {
+    await page.setViewportSize({ width: 1180, height: 760 });
+    await page.waitForTimeout(450);
+  }
+  expect(await measure(), wide, 'back at full width');
+});
+
+check('the detail panel opens beside the list, and what is typed there is kept', async () => {
+  const before = await state();
+  const subject = task(before, 'Buy a birthday present for Sam');
+  const outer = await page.evaluate(() => [innerWidth, innerHeight]);
+  try {
+    await page.dblclick(row(subject.id) + ' .row-title');
+    await page.waitForSelector('.detail [data-role="detail-title"]');
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => [innerWidth, innerHeight]), outer, 'window size with the panel open');
+    const panel = await box('.detail');
+    ok(panel.x + panel.width <= outer[0] + 1 && panel.width > 300, `panel is at ${JSON.stringify(panel)}`);
+
+    const title = page.locator('.detail [data-role="detail-title"]');
+    await title.click();
+    await title.evaluate((node) => node.setSelectionRange(node.value.length, node.value.length));
+    await page.keyboard.type(' (books)');
+    // No return: clicking away has to be enough.
+    await page.locator('.detail [data-role="detail-notes"]').click();
+    const after = await changed(before, 'the title');
+    ok(allTasks(after).some((item) => item.title === subject.title + ' (books)'), 'the title typed without a return was lost');
+
+    // Escape straight out of the notes, inside the half second they wait
+    // before saving themselves.
+    await page.keyboard.type('Ask Jo what he has read.');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('#app.detail-open'), null, { timeout: 3000 });
+    await until((s) => !s.detail, 'the app hearing that the panel closed');
+    await call('inspect', { id: subject.id });
+    const reopened = await until((s) => s.detail, 'the panel opening again');
+    expect(reopened.detail.notes, 'Ask Jo what he has read.', 'notes typed just before closing');
+  } finally {
+    await call('inspect', {});
+    await call('rename', { id: subject.id, title: subject.title });
+    await call('setNotes', { id: subject.id, notes: '' });
+  }
+});
+
+check('the composer files a task into the list it is under', async () => {
+  const before = await state();
+  await page.click('[data-role="composer"]');
+  await page.keyboard.type('Water the plants ~20m !2');
+  await page.keyboard.press('Enter');
+  const after = await changed(before);
+  const made = task(after, 'Water the plants');
+  expect([made.estimate, made.priority, made.due && made.due.text], [20, 2, 'Today'], 'what was understood');
+  expect(await page.inputValue('[data-role="composer"]'), '', 'the field afterwards');
+  await page.keyboard.press('Escape');
+  await undo();
+  ok(!allTasks(await state()).some((item) => item.title === 'Water the plants'), 'undo left the task');
+});
+
+check('the keyboard walks the list, completes, and undoes', async () => {
+  const before = await state();
+  const ids = allTasks(before).map((item) => item.id);
+  await page.click(row(ids[0]) + ' .row-title');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(120);
+  expect(await page.evaluate(() => C.ui.selection), [ids[2]], 'selection after two arrows');
+  await page.keyboard.press(' ');
+  const after = await changed(before);
+  ok(!allTasks(after).some((item) => item.id === ids[2] && !item.done), 'space did not complete the task');
+  await page.keyboard.press('Meta+z');
+  const back = await changed(after, 'undo from the keyboard');
+  ok(allTasks(back).some((item) => item.id === ids[2] && !item.done), '⌘Z did not bring it back');
+  await page.keyboard.press('Escape');
+});
+
+check('a right-click offers the task menu, and its choices take', async () => {
+  const before = await state();
+  const subject = task(before, 'Read chapter 4');
+  await page.click(row(subject.id) + ' .row-title', { button: 'right' });
+  await page.waitForSelector('.menu');
+  const labels = await page.locator('.menu > .menu-item').allTextContents();
+  ok(labels.length >= 4, `menu had ${JSON.stringify(labels)}`);
+  await page.locator('.menu .menu-item', { hasText: 'Priority' }).first().hover();
+  await page.locator('.menu .menu-item', { hasText: 'High' }).first().click();
+  const after = await changed(before);
+  expect(task(after, subject.title).priority, 3, 'priority');
+  ok(!(await page.locator('.menu').count()), 'the menu stayed open');
+  await undo();
+});
+
+check('arrows move a selected block; shift-arrows change its length', async () => {
+  const before = await state();
+  const moving = entry(before, 'Plan next week');   // tomorrow 9:30–10:00
+  await gridPoint(D[1], 9 * 60 + 30);
+  await page.click(block(moving.id));
+  await page.keyboard.press('ArrowDown');
+  let after = await changed(before);
+  expect(clock(entry(after, moving.title).start), at(1, '09:45'), 'after ↓');
+  await page.keyboard.press('Shift+ArrowDown');
+  after = await changed(after);
+  expect([clock(entry(after, moving.title).start), clock(entry(after, moving.title).end)], [at(1, '09:45'), at(1, '10:30')], 'after ⇧↓');
+  await page.keyboard.press('ArrowRight');
+  after = await changed(after);
+  expect(clock(entry(after, moving.title).start), at(2, '09:45'), 'after →');
+  await undo(3);
+  expect(clock(entry(await state(), moving.title).start), at(1, '09:30'), 'after three undos');
+  await page.keyboard.press('Escape');
+});
+
+// ---- What the old window had, and this one has to as well -------------------
+
+const openDetail = async (id) => {
+  await call('inspect', { id });
+  await page.waitForSelector(`.detail[data-id="${id}"] [data-role="detail-title"]`);
+  await page.waitForTimeout(320);
+};
+const closeDetail = async () => { await call('inspect', {}); await until((s) => !s.detail, 'the panel closing'); };
+const menuItem = (text) => page.locator('.menu .menu-item', { hasText: text }).first();
+
+check('time already spent can be logged, corrected and thrown away', async () => {
+  const subject = task(await state(), 'Book the dentist');
+  await openDetail(subject.id);
+  try {
+    ok(await page.locator('.detail .hint.nothing').count(), 'an empty record says nothing about being empty');
+    await page.click('.detail [data-action="log-time"]');
+    await page.waitForSelector('.popover.entry-editor');
+    await page.fill('.popover [name="from"]', '09:00');
+    await page.fill('.popover [name="to"]', '09:50');
+    await page.fill('.popover [name="note"]', 'Rang twice');
+    expect(await page.textContent('.popover .length'), '50m', 'the length shown while filling it in');
+    await page.click('.popover [data-do="save"]');
+    let now = await until((s) => s.detail && s.detail.entries.length === 1, 'the entry');
+    expect([now.detail.entries[0].seconds, now.detail.entries[0].note, now.detail.tracked], [3000, 'Rang twice', 3000], 'what was recorded');
+
+    await page.click('.detail .entry-row');
+    await page.waitForSelector('.popover.entry-editor');
+    await page.fill('.popover [name="to"]', '10:15');
+    await page.keyboard.press('Enter');
+    now = await until((s) => s.detail && s.detail.entries[0] && s.detail.entries[0].seconds === 4500, 'the corrected length');
+
+    await page.click('.detail .entry-row', { button: 'right' });
+    await menuItem('Delete').click();
+    await until((s) => s.detail && s.detail.entries.length === 0, 'the entry going');
+    await call('undo');
+    await until((s) => s.detail && s.detail.entries.length === 1, 'undo bringing the entry back');
+    await call('redo');
+    await until((s) => s.detail && s.detail.entries.length === 0, 'redo taking it away again');
+  } finally {
+    await closeDetail();
+  }
+});
+
+check('a task can be put in Doing, which the checkbox cannot say', async () => {
+  const subject = task(await state(), 'Book the dentist');
+  await openDetail(subject.id);
+  try {
+    await page.click('.detail [data-action="prop-status"]');
+    const offered = await page.locator('.menu .menu-item .label').allTextContents();
+    expect(offered, ['To Do', 'Doing', 'Done', 'Cancelled'], 'the statuses offered');
+    await menuItem('Doing').click();
+    const now = await until((s) => s.detail && s.detail.status === 'doing', 'the status');
+    await settle(now.version);
+    expect((await page.textContent('.detail [data-action="prop-status"]')).trim(), 'Doing', 'what the panel says');
+    ok(!now.detail.done, 'doing was filed as done');
+    await undo();
+    expect((await state()).detail.status, 'todo', 'after undo');
+  } finally {
+    await closeDetail();
+  }
+});
+
+check('a new day keeps a block\'s hour, a typed time keeps its day, and any time can be set', async () => {
+  const before = await state();
+  const moving = entry(before, 'Review calendar drag behaviour');   // today 14:00–15:00
+  await openDetail(moving.taskID);
+  try {
+    await page.click('.detail [data-action="prop-when"]');
+    await page.waitForSelector('.popover.date-picker');
+    expect(await page.inputValue('.date-picker [name="time"]'), '14:00', 'the time the picker opens on');
+    await page.locator('.date-picker .quick button', { hasText: 'Tomorrow' }).click();
+    let now = await until((s) => clock(entry(s, moving.title).start) === at(1, '14:00'), 'tomorrow at the same hour');
+    expect((entry(now, moving.title).end - entry(now, moving.title).start) / MIN, 60, 'length after changing the day');
+
+    await page.fill('.date-picker [name="phrase"]', '4pm');
+    await page.keyboard.press('Enter');
+    await until((s) => clock(entry(s, moving.title).start) === at(1, '16:00'), 'four o\'clock on the day it was already on');
+
+    // A minute no menu of round hours would have offered.
+    await page.fill('.date-picker [name="time"]', '09:20');
+    await page.keyboard.press('Enter');
+    now = await until((s) => clock(entry(s, moving.title).start) === at(1, '09:20'), 'twenty past nine');
+    expect((entry(now, moving.title).end - entry(now, moving.title).start) / MIN, 60, 'length after changing the time');
+    ok(!(await page.locator('.popover').count()), 'return in the time field left the picker open');
+    await settle(now.version);
+
+    // The day after tomorrow, by its square in the month.
+    await page.click('.detail [data-action="prop-when"]');
+    const target = new Date(); target.setHours(0, 0, 0, 0); target.setDate(target.getDate() + 2);
+    if (target.getDate() <= 2) await page.click('.date-picker [data-step="1"]');
+    await page.click(`.date-picker .days [data-day="${target.getTime()}"]:not(.out)`);
+    // From here the task is read off the open panel: it is no longer today's.
+    await until((s) => s.detail && s.detail.block && clock(s.detail.block.start) === at(2, '09:20'), 'the day clicked in the month');
+
+    await page.click('.date-picker [data-do="no-time"]');
+    now = await until((s) => s.detail && !s.detail.block, 'the time coming off');
+    expect(new Date(now.detail.dueAt).getDate(), target.getDate(), 'the day it is still on');
+    await page.keyboard.press('Escape');
+    await undo(5);
+    expect(clock(entry(await state(), moving.title).start), at(0, '14:00'), 'after undoing all five');
+  } finally {
+    await page.keyboard.press('Escape');
+    await closeDetail();
+    // Whatever happened above, the block goes back where the other checks
+    // expect to find it.
+    const left = await state();
+    const where = new Date(); where.setHours(14, 0, 0, 0);
+    const found = left.calendar.entries.find((item) => item.kind === 'block' && item.title === moving.title);
+    if (!found) await call('setWhen', { ids: [moving.taskID], date: where.getTime(), time: true });
+    else if (found.start !== where.getTime()) await call('setBlockInterval', { id: found.id, start: where.getTime(), end: where.getTime() + 60 * MIN });
+  }
+});
+
+check('a deferred task says so on its face, and any day can be chosen', async () => {
+  const subject = task(await state(), 'Buy a birthday present for Sam');
+  await openDetail(subject.id);
+  try {
+    await page.click('.detail [data-action="detail-more"]');
+    await menuItem('Defer Until').click();
+    await page.waitForSelector('.popover.date-picker');
+    ok(!(await page.locator('.date-picker .time-row').count()), 'a defer date was offered a time of day');
+    await page.locator('.date-picker .quick button', { hasText: 'Next Week' }).click();
+    const now = await until((s) => s.detail && s.detail.deferAt, 'the defer date');
+    const want = new Date(); want.setHours(0, 0, 0, 0); want.setDate(want.getDate() + 7);
+    expect(now.detail.deferAt, want.getTime(), 'the day it is deferred to');
+    await page.keyboard.press('Escape');
+    ok((await page.textContent('.detail [data-action="prop-defer"]')).includes('Deferred until'), 'nothing on the panel says it is deferred');
+    await page.click('.detail [data-action="prop-defer"]');
+    await page.click('.date-picker [data-do="clear"]');
+    await until((s) => s.detail && !s.detail.deferAt, 'the defer date going');
+  } finally {
+    await page.keyboard.press('Escape');
+    await closeDetail();
+  }
+});
+
+check('notes can be read back with their emphasis drawn and their links live', async () => {
+  const subject = task(await state(), 'Book the dentist');
+  await call('setNotes', { id: subject.id, notes: 'Ask for **Dr Okafor**, not _the locum_.\nForm: https://example.com/new_patient_form' });
+  await openDetail(subject.id);
+  try {
+    await until((s) => s.detail && s.detail.notes.includes('Okafor'), 'the notes');
+    await page.click('.detail [data-action="notes-preview"]');
+    await page.waitForSelector('.detail-notes.rendered');
+    expect(await page.textContent('.detail-notes.rendered strong'), 'Dr Okafor', 'what is bold');
+    expect(await page.textContent('.detail-notes.rendered em'), 'the locum', 'what is italic');
+    expect(await page.getAttribute('.detail-notes.rendered a', 'href'), 'https://example.com/new_patient_form', 'where the link goes');
+    ok(!(await page.locator('.detail [data-role="detail-notes"]').count()), 'the field is still showing under the preview');
+    await page.click('.detail [data-action="notes-preview"]');
+    expect(await page.inputValue('.detail [data-role="detail-notes"]'), 'Ask for **Dr Okafor**, not _the locum_.\nForm: https://example.com/new_patient_form', 'the notes back as typed');
+  } finally {
+    await call('setNotes', { id: subject.id, notes: '' });
+    await closeDetail();
+  }
+});
+
+check('two blocks in one stretch of time are both marked, and not once they part', async () => {
+  const before = await state();
+  const standing = entry(before, 'Draft the release notes');   // today 10:00–10:45
+  const moving = task(before, 'Book the dentist');
+  ok(!before.calendar.entries.some((item) => item.conflicts), 'something overlaps before anything was moved');
+  await gridPoint(D[0], 10 * 60 + 20);
+  await call('schedule', { id: moving.id, start: standing.start + 15 * MIN });
+  const now = await until((s) => s.calendar.entries.filter((item) => item.conflicts).length === 2, 'both blocks marked');
+  await settle(now.version);
+  expect(await page.locator('.entry.block.conflict .clash').count(), 2, 'warning marks on the grid');
+  // Ending as the other begins is not a clash.
+  const placed = entry(now, moving.title);
+  await call('setBlockInterval', { id: placed.id, start: standing.end, end: standing.end + 30 * MIN });
+  const apart = await until((s) => !s.calendar.entries.some((item) => item.conflicts), 'neither marked once they only touch');
+  await settle(apart.version);
+  expect(await page.locator('.entry.conflict').count(), 0, 'marks left on the grid');
+  await undo(2);
+});
+
+check('time that was recorded shows on the grid, opens its task, and can be deleted there', async () => {
+  const before = await state();
+  const subject = task(before, 'Reply to Mina about the lease');
+  const start = new Date(); start.setHours(8, 0, 0, 0);
+  await call('saveProgress', { id: subject.id, kind: 'session', start: start.getTime(), end: start.getTime() + 40 * MIN, note: 'Read the clause' });
+  const now = await until((s) => s.calendar.entries.some((item) => item.kind === 'session' && item.taskID === subject.id), 'the session');
+  await settle(now.version);
+  try {
+    await gridPoint(D[0], 8 * 60 + 20);
+    const session = page.locator(`.entry.session[data-task="${subject.id}"]`);
+    ok((await session.textContent()).includes('40m'), `the session reads "${await session.textContent()}"`);
+    ok((await session.getAttribute('title')).includes('Read the clause'), 'its note is not in the tooltip');
+    expect(await session.evaluate((node) => getComputedStyle(node).borderTopStyle), 'dashed', 'its edge');
+    await session.click();
+    await until((s) => s.detail && s.detail.id === subject.id, 'the task opening on one click');
+    await session.click({ button: 'right' });
+    await menuItem('Delete Entry').click();
+    await until((s) => !s.calendar.entries.some((item) => item.kind === 'session' && item.taskID === subject.id), 'the session going');
+  } finally {
+    await closeDetail();
+    const left = (await state()).calendar.entries.find((item) => item.kind === 'session' && item.taskID === subject.id);
+    if (left) await call('deleteProgress', { entry: left.id });
+  }
+});
+
+check('the grid zooms from the title\'s menu in a narrow pane and from buttons in a wide one', async () => {
+  const before = await state();
+  const hh = before.prefs.hourHeight;
+  const drawn = () => page.evaluate(() => Math.round(document.querySelector('.cal-body').getBoundingClientRect().height / 24));
+  try {
+    ok(!(await page.locator('.zoom').isVisible()), 'the zoom buttons fit beside a list — this check wants to see them folded away');
+    await page.click('.cal-title');
+    await menuItem('Zoom In').click();
+    await until((s) => s.prefs.hourHeight === hh + 8, 'the hour height from the menu');
+    expect(await drawn(), hh + 8, 'the height of an hour as drawn');
+
+    await page.click('[data-action="set-layout"][data-layout="calendar"]');
+    await page.waitForTimeout(450);
+    ok(await page.locator('.zoom').isVisible(), 'no zoom buttons with the whole window to itself');
+    await page.click('[data-action="cal-zoom"][data-by="-8"]');
+    await until((s) => s.prefs.hourHeight === hh, 'the hour height from the button');
+    expect(await drawn(), hh, 'the height of an hour as drawn');
+  } finally {
+    await call('setHourHeight', { value: hh });
+    await page.click('[data-action="set-layout"][data-layout="split"]');
+    await page.waitForTimeout(450);
+  }
+});
+
+check('a day with more than the lane holds lets the rest be reached', async () => {
+  const before = await state();
+  const lane = before.calendar.allDay[D[0]].tasks;
+  ok(lane.length > 3, `today's lane has only ${lane.length} tasks to overflow with`);
+  await page.click(`[data-dayhead="${D[0]}"] [data-action="allday-more"]`);
+  const hidden = await page.locator('.menu .menu-item .label').allTextContents();
+  expect(hidden, lane.slice(2).map((item) => item.title), 'the tasks the lane left out');
+  await menuItem(hidden[0]).click();
+  await until((s) => s.detail && s.detail.title === hidden[0], 'the one chosen, opened');
+  await closeDetail();
+});
+
+check('subtasks reorder by dragging, among themselves', async () => {
+  const before = await state();
+  const parent = task(before, 'Ship the web interface');
+  const names = (s) => task(s, parent.title).children.map((child) => child.title);
+  const open = parent.children.filter((child) => !child.done);
+  ok(open.length >= 2, `only ${open.length} open subtasks to reorder`);
+  const first = open[0]; const last = open[open.length - 1];
+  const a = await box(row(first.id)); const b = await box(row(last.id));
+  await drag({ x: b.x + 120, y: b.y + b.height / 2 }, { x: a.x + 120, y: a.y + 3 });
+  const after = await changed(before, 'the order of the subtasks');
+  ok(names(after).indexOf(last.title) < names(after).indexOf(first.title), `order is ${JSON.stringify(names(after))}`);
+  expect(task(after, parent.title).children.length, parent.children.length, 'how many subtasks it still has');
+  await undo();
+  expect(names(await state()), names(before), 'after undo');
+
+  // Dropped beside a subtask, a task becomes one of them.
+  const joining = task(before, 'Fix the sidebar width jump');
+  const j = await box(row(joining.id)); const target = await box(row(first.id));
+  await drag({ x: j.x + 120, y: j.y + j.height / 2 }, { x: target.x + 120, y: target.y + target.height - 3 });
+  const joined = await changed(before, 'the task moving under the parent');
+  ok(names(joined).includes(joining.title), `the parent's subtasks are ${JSON.stringify(names(joined))}`);
+  ok(!allTasks(joined).some((item) => item.id === joining.id), 'it is still a task of its own as well');
+  await undo();
+  const restored = await state();
+  expect(names(restored), names(before), 'the subtasks after undo');
+  ok(allTasks(restored).some((item) => item.id === joining.id), 'undo did not give the task back its own row');
+});
+
+check('shift-arrows give rows back as well as take them', async () => {
+  const ids = await page.evaluate(() => C.visibleRowIDs());
+  // As a set, in the list's order: the app keeps a selection without one.
+  const selected = async (wanted, what) => {
+    const want = JSON.stringify(wanted.slice().sort());
+    await page.waitForFunction((w) => JSON.stringify(C.ui.selection.slice().sort()) === w, want, { timeout: 2000 })
+      .catch(async () => { throw new Error(`${what}: got ${JSON.stringify(await page.evaluate(() => C.ui.selection.map((id) => C.visibleRowIDs().indexOf(id)).sort()))}, wanted rows ${JSON.stringify(wanted.map((id) => ids.indexOf(id)))}`); });
+  };
+  await page.click(row(ids[0]) + ' .row-title');
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Shift+ArrowDown');
+  await selected(ids.slice(0, 3), 'after two ⇧↓');
+  await page.keyboard.press('Shift+ArrowUp');
+  await selected(ids.slice(0, 2), 'after one ⇧↑');
+  await page.keyboard.press('Shift+ArrowUp');
+  await page.keyboard.press('Shift+ArrowUp');
+  await selected(ids.slice(0, 1), 'back at the row it started from, and no further');
+  await page.keyboard.press('Escape');
+  await until((s) => s.selection.length === 0, 'the selection clearing');
+});
+
+check('a suggestion can be clicked, and a tag that does not exist yet is announced', async () => {
+  const field = '[data-role="composer"]';
+  await page.click(field);
+  await page.keyboard.type('Email the agent #wri');
+  await page.waitForSelector('.completion [data-action="pick-completion"]');
+  await page.locator('.completion [data-action="pick-completion"]', { hasText: '#writing' }).click();
+  expect(await page.inputValue(field), 'Email the agent #writing ', 'the field after clicking a suggestion');
+  ok(await page.evaluate((selector) => document.activeElement === document.querySelector(selector), field), 'the click took the caret out of the field');
+  await page.keyboard.type('#brandnew');
+  await page.waitForFunction(() => (document.querySelector('.completion .creates') || {}).textContent === 'Create #brandnew', null, { timeout: 2000 })
+    .catch(async () => { throw new Error(`the notice reads "${await page.textContent('.completion').catch(() => '')}"`); });
+  // And from the keyboard, which is how it is mostly done.
+  await page.fill(field, '');
+  await page.keyboard.type('Finish it @Rea');
+  await page.waitForSelector('.completion [data-action="pick-completion"]');
+  await page.keyboard.press('Tab');
+  expect(await page.inputValue(field), 'Finish it @Reading ', 'the field after Tab on a suggestion');
+  await page.fill(field, '');
+  await page.keyboard.press('Escape');
+});
+
+check('a project is made in the colour picked for it', async () => {
+  const before = await state();
+  const colour = before.sidebar.palette[3];
+  try {
+    await page.click('[data-action="new-project"]');
+    await page.keyboard.type('Garden');
+    await page.click(`.sb-swatches [data-color="${colour}"]`);
+    ok(await page.evaluate(() => document.activeElement && document.activeElement.dataset.role === 'sb-edit'), 'picking a colour took the caret out of the name');
+    expect(await page.inputValue('[data-role="sb-edit"]'), 'Garden', 'the name after picking a colour');
+    await page.keyboard.press('Enter');
+    const after = await until((s) => s.sidebar.projects.some((project) => project.name === 'Garden'), 'the project');
+    expect(after.sidebar.projects.find((project) => project.name === 'Garden').color.toLowerCase(), colour.toLowerCase(), 'its colour');
+  } finally {
+    const made = (await state()).sidebar.projects.find((project) => project.name === 'Garden');
+    if (made) await call('deleteProject', { id: made.id });
+    await call('setSelection', { key: 'smart.today' });
+    await until((s) => s.query.selection === 'smart.today' && !s.sidebar.projects.some((project) => project.name === 'Garden'), 'Today again');
+  }
+});
+
+check('the arrow keys walk the sidebar once it has been pressed', async () => {
+  const before = await state();
+  const keys = before.sidebar.smart.map((list) => list.key);
+  try {
+    await page.click(`.sb-item[data-list="${keys[0]}"]`);
+    await page.keyboard.press('ArrowDown');
+    await until((s) => s.query.selection === keys[1], 'the next list');
+    await page.keyboard.press('ArrowDown');
+    await until((s) => s.query.selection === keys[2], 'the one after');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await until((s) => s.query.selection === keys[0], 'the first list again');
+  } finally {
+    await call('setSelection', { key: 'smart.today' });
+    await until((s) => s.query.selection === 'smart.today', 'Today again');
+    await page.waitForSelector('.row[data-id]');
+  }
+});
+
+check('⇧⌘S opens the task with the caret on a new subtask, and from a subtask opens its parent', async () => {
+  const before = await state();
+  const parent = task(before, 'Ship the web interface');
+  const child = parent.children.find((item) => !item.done);
+  const focused = () => page.evaluate(() => {
+    const field = document.activeElement;
+    return [field && field.dataset.role, (document.querySelector('.detail') || { dataset: {} }).dataset.id];
+  });
+  try {
+    await page.click(row(child.id) + ' .row-title');
+    await page.keyboard.press('Meta+Shift+s');
+    await page.waitForFunction(() => document.activeElement && document.activeElement.dataset.role === 'sub-add', null, { timeout: 3000 });
+    expect(await focused(), ['sub-add', parent.id], 'where the caret is, and whose panel');
+    await page.keyboard.type('Write the release notes');
+    await page.keyboard.press('Enter');
+    const after = await until((s) => task(s, parent.title).children.length === parent.children.length + 1, 'the new subtask');
+    ok(task(after, parent.title).children.some((item) => item.title === 'Write the release notes'), 'it is not under the parent');
+    await page.keyboard.press('Escape');
+    await undo();
+  } finally {
+    await closeDetail();
+    await call('select', { ids: [] });
+    await until((s) => s.selection.length === 0, 'nothing left selected');
+  }
+});
+
+check('the page takes the system\'s accent colour and its clock', async () => {
+  const s = await state();
+  ok(/^#[0-9A-F]{6}$/.test(s.prefs.accent), `the accent arrived as ${s.prefs.accent}`);
+  const drawn = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+  expect(drawn.toLowerCase(), s.prefs.accent.toLowerCase(), 'the accent the page is drawing with');
+  const noon = await page.evaluate(() => C.time(new Date(2026, 0, 1, 15, 5).getTime()));
+  expect(noon, s.prefs.hour12 ? '3:05 PM' : '15:05', 'five past three, as the page writes it');
+});
+
+// ---- Run -------------------------------------------------------------------
+
+const browser = await webkit.launch();
+const context = await browser.newContext({ viewport: { width: 1180, height: 760 }, deviceScaleFactor: 2, colorScheme: process.env.CADENCE_SCHEME || 'light' });
+page = await context.newPage();
+const errors = [];
+page.on('pageerror', (error) => errors.push(String(error)));
+page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+
+// The same starting point every time, whatever the last run left.
+await call('setSelection', { key: 'smart.today' });
+await call('setLayout', { value: 'split' });
+await call('setSidebar', { value: true });
+await call('calendar', { scale: 'week' });
+await call('calendar', { today: true });
+{
+  const s = await until((now) => now.calendar.scale === 'week' && now.calendar.days.includes(now.today), 'this week on the grid');
+  const today = s.calendar.days.indexOf(s.today);
+  if (today + 2 < s.calendar.days.length) {
+    D = [today, today + 1, today + 2];
+  } else {
+    SCALE = 'threeDay';
+    D = [0, 1, 2];
+    await call('calendar', { scale: SCALE });
+    await call('calendar', { today: true });
+    await until((now) => now.calendar.days.length === 3 && now.calendar.days[0] === now.today, 'three days from today');
+  }
+  // The made-up tasks are dated from the day they were made. On any other
+  // day every check that looks for "today at two" would fail for a reason
+  // that has nothing to do with the page.
+  const fresh = await state();
+  const anchor = fresh.calendar.entries.find((item) => item.kind === 'block' && item.title === 'Draft the release notes');
+  if (!anchor || anchor.day !== D[0] || clock(anchor.start) !== at(0, '10:00')) {
+    console.error('The scratch tasks are not as they were made today — a day has passed, or a failed run left them moved.\nStart over with:  scripts/web-dev.sh --reseed');
+    process.exit(2);
+  }
+}
+await page.goto(base + '/');
+await page.waitForSelector('.row[data-id]');
+await page.waitForTimeout(300);
+
+let failed = 0;
+for (const { name, body } of checks) {
+  if (only.length && !only.some((word) => name.includes(word))) continue;
+  const started = await state();
+  try {
+    await body();
+    results.push(`  ok    ${name}`);
+  } catch (error) {
+    failed += 1;
+    results.push(`  FAIL  ${name}\n          ${String(error.message || error).split('\n')[0]}`);
+    if (shots) await page.screenshot({ path: `${shots}/fail-${failed}.png` }).catch(() => {});
+    // Leave nothing held, open or half-dragged for the next check.
+    await page.mouse.up().catch(() => {});
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.keyboard.press('Escape').catch(() => {});
+  }
+  // The next check starts from what this one left, so it starts only once
+  // the app has stopped changing and the page has drawn where it stopped.
+  let ended = await state();
+  for (let i = 0; i < 20 && ended.version !== started.version; i += 1) {
+    await page.waitForTimeout(80);
+    const again = await state();
+    if (again.version === ended.version) break;
+    ended = again;
+  }
+  await settle(ended.version).catch(() => {});
+}
+
+if (errors.length) { failed += 1; results.push('  FAIL  the page logged errors:\n          ' + [...new Set(errors)].join('\n          ')); }
+console.log(results.join('\n'));
+console.log(failed ? `\n${failed} failed` : `\nall ${results.length} passed`);
+await browser.close();
+process.exit(failed ? 1 : 0);

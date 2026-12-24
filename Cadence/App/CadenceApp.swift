@@ -7,10 +7,16 @@ struct CadenceApp: App {
     @State private var preferences = Preferences.shared
     @State private var updater: Updater
     @State private var notifications: NotificationService
+    @State private var sharing: WebSharing
     @State private var startupError: String?
 
-    @AppStorage("workspaceMode") private var mode: WorkspaceMode = .list
-    @AppStorage(SidebarVisibility.key) private var showsSidebar = true
+    /// The View menu drives whichever interface is on screen, and the two keep
+    /// their layout under different keys so trying one leaves the other as it
+    /// was.
+    @AppStorage(WebInterface.isOn ? WebInterface.Key.layout : "workspaceMode")
+    private var mode: WorkspaceMode = WebInterface.isOn ? .split : .list
+    @AppStorage(WebInterface.isOn ? WebInterface.Key.showsSidebar : SidebarVisibility.key)
+    private var showsSidebar = true
 
     /// `@AppStorage` rather than a Binding built from Preferences: a computed
     /// property hands `MenuBarExtra` a freshly constructed Binding on every
@@ -70,16 +76,20 @@ struct CadenceApp: App {
         _quickCapture = State(initialValue: QuickCaptureController(model: model))
         _updater = State(initialValue: Updater(database: database))
         _notifications = State(initialValue: NotificationService(model: model))
+        _sharing = State(initialValue: WebSharing(model: model, preferences: Preferences.shared))
         _startupError = State(initialValue: failure)
     }
 
     var body: some Scene {
         Window("Cadence", id: "main") {
-            RootView()
+            Group {
+                if WebInterface.isOn { WebRootView() } else { RootView() }
+            }
                 .environment(model)
                 .environment(preferences)
                 .environment(updater)
                 .environment(notifications)
+                .environment(sharing)
                 .task {
                     preferences.appAppearance.apply()
                     if let startupError { model.errorMessage = startupError }
@@ -104,6 +114,15 @@ struct CadenceApp: App {
         }
         .defaultSize(width: 1200, height: 760)
         .commands { commands }
+        // The page's detail panel is inside this window. Asked for from the
+        // menu bar or a notification with the window closed or in the Dock,
+        // there would be nothing to see — so the window comes with it.
+        .onChange(of: model.inspectRequests) { _, _ in
+            guard WebInterface.isOn, model.inspectedID != nil else { return }
+            let main = NSApp.windows.first { ($0.identifier?.rawValue ?? "").hasPrefix("main") }
+            if let main, main.isMiniaturized { main.deminiaturize(nil) }
+            if main?.isVisible != true { openWindow(id: "main") }
+        }
 
         // Its own window rather than a fourth workspace mode: this is something
         // you open on a Friday and close again, not a way of working.
@@ -133,6 +152,7 @@ struct CadenceApp: App {
                 .environment(preferences)
                 .environment(updater)
                 .environment(notifications)
+                .environment(sharing)
         }
     }
 
@@ -187,7 +207,14 @@ struct CadenceApp: App {
             .disabled(model.selection.count != 1)
 
             Button("Add Subtask") {
-                if let id = model.selection.first { model.addSubtask(to: id) }
+                // The page opens the task and puts the caret in a new line
+                // for it; a row called "New Subtask" to be renamed afterwards
+                // is what the other interface is left with.
+                if WebInterface.isOn {
+                    NotificationCenter.default.post(name: .webCommand, object: "addSubtask")
+                } else if let id = model.selection.first {
+                    model.addSubtask(to: id)
+                }
             }
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(model.selection.count != 1)

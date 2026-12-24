@@ -477,6 +477,244 @@ Two rules the timer learned the hard way:
   back to when the Mac went to sleep, or caps it at 8h, and says so in the
   entry's own note. Without it an overnight timer records a working day.
 
+## The page-drawn interface
+
+On the `web-ui` branch the main window's content — sidebar, list, calendar,
+detail — is a web page in a `WKWebView` (`Cadence/WebUI/`, hosted by
+`Features/Web/`). It is **off by default**: `CADENCE_WEB_UI=1`, or
+`defaults write dev.xiaochen.Cadence webInterface -bool YES`, read once at
+launch. The SwiftUI interface stays the default until this one has everything
+it has; then it is deleted, not kept as an option.
+
+Why, because it will be asked again: the same four things — dragging onto the
+calendar, resizing blocks, the detail panel, switching layout — were reworked
+round after round and stayed wrong, and the cause was not SwiftUI. It was that
+nothing could click inside the window, so every round was "changed by reading
+the code, please try it". A page can be driven. `scripts/web-test.sh` moves a
+real pointer in WebKit and reads the result back from the database. On its
+first afternoon it caught the layout switch jumping sideways in the list
+layout and the calendar being clipped in a narrow window — both of which the
+code read as fine.
+
+What stays native: the window, the menu bar popover, Settings, quick capture,
+and everything below the views. The page holds **no rules**. `WebBridge.state()`
+is one snapshot out, `perform(action, args)` is the one way in, and both go
+through `AppModel` — so the invariants and undo are the ones the SwiftUI views
+had. The whole state is sent on every change; a diff protocol would be a
+second description of the model that could be wrong.
+
+The page is plain scripts sharing one global, `C` — no framework, no build
+step. `C.render` makes HTML from `(state, ui)` and `C.morph` reconciles the
+DOM by `data-key`, which is what keeps a focused field, a scroll position and
+a running transition alive across a redraw. Every colour is a variable at the
+top of `app.css`; that is the whole theming story.
+
+### Working on it
+
+```sh
+scripts/web-dev.sh [--reseed]   # a scratch copy on made-up tasks, in the background
+scripts/web-test.sh [word…]     # every interaction, or those whose name has a word
+```
+
+The scratch copy serves the page from the source folder, so a change to
+`Cadence/WebUI` is a reload, not a build. It also answers on
+`127.0.0.1:8791`. The page and `/api/…` are in every build (see "On another
+device"); `/debug/…` is Debug builds only, and only for a caller on this Mac:
+
+- `/` — the same page in a browser, which is what the tests drive
+- `POST /debug/eval` — run a script in the **app's own** web view
+- `GET /debug/window` — the window as AppKit has it: frames, insets, where the
+  traffic lights are, whether the title bar is transparent
+- `POST /debug/hit` with `x,y` — which view a press there would reach, and
+  whether it would move the window. Asked, not pressed.
+- `GET /debug/snapshot` — a picture of what the web view has drawn
+- `POST /debug/close`, `POST /debug/minimise` — what the window's own buttons
+  do, without a press on them
+
+`screencapture -l` works on the scratch window even behind everything else,
+because the scratch copy turns off WebKit's occlusion detection. Without that
+a covered window paints nothing and the capture is an empty frame.
+
+**Every check in `web-test.mjs` undoes what it did.** A run that fails halfway
+leaves the tasks moved; `web-dev.sh --reseed` starts over.
+
+### On another device
+
+`WebSharing` decides who may open the page in a browser; `WebServer` is the
+listener. Settings › Devices is the panel. **This Mac only is the default**,
+and it is not "unanswered from outside" — the socket is bound to 127.0.0.1.
+Switched to devices, it binds every interface and lets in two kinds of caller:
+
+- one that came **over loopback and named this Mac by a loopback name** — the
+  person at the keyboard, as before. Both halves: a page here can resolve its
+  own name to 127.0.0.1, and the `Host` it sends is all that gives it away;
+- anything else **holding a device cookie**. No list of names this Mac answers
+  to is kept, because it cannot be known (a Tailscale name, `.local`, whatever
+  the router chose); the cookie is checked, and a cookie belongs to one host
+  name, so a page elsewhere pointing its own name here arrives without one.
+
+**There is no password, and there must not be one.** The user's words: too
+many places want a password and they get forgotten. A device is *added*: the
+Mac offers a code — a link/QR carrying a long one, six digits for typing, ten
+minutes, one device — the device presents it once and is handed a cookie
+(`HttpOnly`, `SameSite=Strict`, 400 days, renewed each time the page opens).
+The Mac keeps a hash, a name and two dates per device, and a Remove button.
+The link's code is after a `#`, so fetching the link — a message preview —
+spends nothing; the page's button presents it. Six digits get five guesses.
+A non-GET whose `Origin` is not its own `Host` is refused whoever sent it.
+
+`scripts/web-test.sh devices` checks all of this from this Mac, as a second
+browser that reaches it by one of its own addresses. It opens the scratch
+copy to the network while it runs and puts the setting back.
+
+Three things that cost an evening:
+
+- **`NWListener` does not answer on the Tailscale interface.** Bound to every
+  address or to that address alone, it accepted on Wi-Fi and timed out on
+  `utun` — the one interface the port was opened for — while a plain socket
+  bound the ordinary way answered on both. So the listener is `socket`/`bind`
+  with `DispatchIO`, and every accepted socket gets `SO_NOSIGPIPE`: without
+  it, a caller that hangs up before its answer is written ends the app.
+- **A replaced listener's event monitor swallowed its successor's events.**
+  Changing the setting builds a new `WebServer`; the old one's monitor for
+  the end-of-event marker (see the undo trap below) was still installed and
+  returned `nil` for a serial it did not know. Every `/api/call` after the
+  switch was never answered. `stop()` removes the monitor, and a monitor now
+  passes on what is not its own.
+- **A request for `http://…/pair#code` on a page already at `/pair` reloads
+  nothing.** Only the fragment changed. The pair page reloads on `hashchange`.
+
+The page keeps **layout, sidebar and widths on the device** when it is not on
+this Mac (`C.remote`, `C.keepArrangement`): an iPad switching to the calendar
+must not rearrange the window at home. Everything else about the view — which
+list, the selection, the open task, the week on the grid — is still the one
+`AppModel`'s, so a device and the window follow each other. That is a known
+gap, not a decision; closing it means view state per caller.
+
+A browser no longer polls. `GET /api/version?after=N` is held until there is a
+version past N or 25 seconds pass, so a change on the Mac is on the device at
+once for one request. While a device is talking, `WebSharing` holds an
+activity so App Nap does not make every tap take seconds.
+
+**Touch** is the same page, not a second layout (`drag.js`, "A finger"). A
+finger does with one gesture what a mouse does with two, so it is decided by
+waiting: held still 320 ms it picks the row or block up, moved first it was a
+scroll and the browser's. Nothing is selected by a finger landing. A tap
+selects *and* opens the task — there is no hover to find the row's buttons
+with. Scrolling is stopped by `preventDefault` on `touchmove` only while
+something is in the air; `touch-action: none` on the rows would stop the list
+scrolling under a finger that only wanted to scroll. The checks make their
+touches out of pointer events, so they test what the page does with a finger
+and **not** whether Safari on an iPad lets the page have it.
+
+### Traps, all paid for
+
+- **A scratch run must have its own bundle id.** Two copies of Cadence with one
+  id share preferences. The scratch one read "mirror to Reminders: on" from
+  the real app's settings; the two fought over the menu bar item's saved
+  visibility until one sat at 100% CPU and the real app's item was switched
+  off. `web-dev.sh` copies the build and renames it. `AppDatabase.isScratch`
+  also stops a `CADENCE_DB` run publishing to Calendar, Reminders or
+  notifications — those belong to the real tasks.
+- **No dots in an `@AppStorage` key.** `webUI.layout` is a key *path* to KVO,
+  every defaults write re-evaluated the scenes, and the app spun at 86% with
+  none of our frames on the stack. The keys are `webInterfaceLayout` and so on.
+- **SwiftUI puts `titlebarAppearsTransparent` back.** Setting it when the view
+  joins the window lasted until SwiftUI's next pass; the title bar came back
+  opaque over the page and WebKit inset the page 28 points to make room.
+  `CadenceWebView.holdChrome` re-checks on every `didUpdate` and corrects only
+  what has drifted. The traffic lights are re-centred there for the same
+  reason: the title bar lays them out again whenever it likes.
+- **An undo group ends with an *event*, not with a turn of the run loop.** In
+  the window every action follows the click that caused it, so each is one
+  undo step. Over HTTP nothing is an event, and three block moves came back
+  as a single undo. The dev server posts an application-defined event after
+  each call and answers once it has gone through. Closing the group by hand
+  in `perform` is wrong and crashes: the manager still thinks its group is
+  open, begins no new one, and the next registration throws.
+- **One write is several observations.** The list, the blocks and the
+  sidebar's counts each arrive a few milliseconds apart, and eight snapshots
+  were being built and drawn per dropped block. `scheduleRefresh` waits a
+  frame and sends one. So the state read straight after a call is the *old*
+  one — a test waits for what it expects (`until`, `changed`), never sleeps.
+- **`JSONSerialization` does not keep key order.** Two snapshots of the same
+  tasks differ as text. Compare with sorted keys.
+- **A window too narrow for the sidebar gives up the sidebar, not the layout.**
+  The first version let the calendar pane be clipped at its edge, and the
+  layout switch was in the part that was cut off — the "greedy child pushes
+  its sibling out of a clipped frame" trap, in CSS this time. Now the sidebar
+  slides over the content when asked for, and the calendar's header folds its
+  scale buttons into a menu on the title before anything is lost.
+- **A press on the page's header has to be decided in `mouseDown`.** The page
+  reports which rectangles are chrome and which controls sit inside them;
+  asking it at the time would answer after the drag should have begun.
+
+- **A redraw that moves a node takes the caret out of it.** The composer's
+  field lost everything typed the moment `#` brought up suggestions: the
+  suggestions were an unkeyed `div` ahead of the field's unkeyed `div`, so the
+  field was matched to them by position and rebuilt. Keying both was half of
+  it — `morph` then *moved* the field past the stale suggestions, and moving a
+  focused input blurs it. `morph` now removes keyed nodes that are not coming
+  back before it places anything, and steps other nodes behind a node that
+  holds the caret instead of moving that node. Give siblings that come and go
+  a `data-key`.
+- **In `app.css` a base rule goes above the container query that overrides
+  it.** Same specificity, so the later one wins, and twice in one evening a
+  base rule written under its `@container` block switched the override off:
+  zoom buttons that never hid, a title that stayed unclickable.
+- **Requests from the browser are sent one at a time.** Two `fetch`es on two
+  connections arrive in either order, and "go to this list, then that one"
+  ended on the wrong list. The window's message handler is already a queue;
+  `C.call` makes the browser one too.
+- **A selection made in the page stands until the app agrees.** The snapshot
+  is rebuilt a frame after a change, so the state read straight after
+  `select` is the old one — and adopting it put the previous selection back
+  for a quarter of a second. `C.askedSelection` holds the page's until the
+  app's matches. The app keeps a *set*: the order rows were picked in is only
+  ever known to the page.
+- **The checks depend on the day the scratch tasks were made**, not on the
+  weekday: `D` and `at()` in `web-test.mjs` place everything relative to
+  today, and the run refuses to start on yesterday's tasks rather than fail
+  thirty times. `web-dev.sh --reseed` after midnight, or after a failed run.
+
+### Keys, in the real window
+
+A key **can** be sent to the scratch copy without bringing it forward:
+`CGEventPostToPid`. It goes through the menu bar and the web view exactly as
+a typed one does, which is how ⌫, ⌘Z, ⌘N, ⌘I and ⇧⌘S were each checked in the
+window itself and not only in a browser:
+
+```sh
+python3 - <<'PY'
+import Quartz, subprocess, time
+pid = int(subprocess.check_output(['pgrep', '-f', 'Cadence Scratch.app/Contents/MacOS/Cadence']).split()[0])
+for down in (True, False):                      # 51 is ⌫; 6 is Z
+    e = Quartz.CGEventCreateKeyboardEvent(None, 51, down)
+    Quartz.CGEventSetFlags(e, 0)                # Quartz.kCGEventFlagMaskCommand for ⌘
+    Quartz.CGEventPostToPid(pid, e); time.sleep(0.03)
+PY
+```
+
+Read the result from `/api/state`. What it settled: the page gets an
+unmodified key before the menu does, so ⌫ with a block selected takes the
+block off the calendar and leaves the selected row alone, and ⌫ in a text
+field edits the text. ⌘W is the one that does nothing this way — closing
+needs a key window — hence `/debug/close`.
+
+The web view is made first responder when it joins the window. Without that
+the window keeps the keyboard and ↓ does nothing until something is clicked.
+
+**Menu commands that mean something different on the page go through
+`.webCommand`**, not straight to `AppModel`: `Add Subtask` opens the task with
+the caret on a new line, where the SwiftUI interface makes a row called "New
+Subtask". The page decides because only the page knows what is selected,
+focused and open.
+
+What a script still cannot tell you: anything about a real finger on a real
+iPad, how a drag *feels*, a Chinese input
+method, VoiceOver, and dragging the window by its header. Say so rather than
+implying it.
+
 ## Checking how it looks
 
 `screencapture` works. Appearance **can** be verified from here, and claiming

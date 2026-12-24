@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadence</title>
+<style>
+  /* On its own: nothing else on this Mac is handed to a device that has not
+     been added, the stylesheet included. */
+  :root { color-scheme: light dark; --bg: #fff; --text: #1d1d1f; --quiet: #6e6e73; --line: #d2d2d7; --accent: #0a84ff; --bad: #d70015; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1c1e; --text: #f5f5f7; --quiet: #98989d; --line: #3a3a3c; --bad: #ff453a; }
+  }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid; place-items: center; background: var(--bg); color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  }
+  main { width: min(340px, calc(100vw - 48px)); text-align: center; }
+  h1 { font-size: 22px; font-weight: 650; margin: 0 0 8px; }
+  p { margin: 0 0 20px; color: var(--quiet); }
+  input {
+    width: 100%; box-sizing: border-box; padding: 12px; margin-bottom: 12px;
+    font: 600 24px ui-monospace, Menlo, monospace; letter-spacing: 0.18em; text-align: center;
+    color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 10px; outline: none;
+  }
+  input:focus { border-color: var(--accent); }
+  button {
+    width: 100%; padding: 12px; font: 600 16px -apple-system, sans-serif; color: #fff;
+    background: var(--accent); border: 0; border-radius: 10px;
+  }
+  button:disabled { opacity: 0.45; }
+  #problem { color: var(--bad); min-height: 1.45em; margin: 12px 0 0; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cadence</h1>
+  <p id="lead"></p>
+  <form id="form">
+    <input id="digits" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" hidden>
+    <button id="go"></button>
+  </form>
+  <p id="problem" role="alert"></p>
+</main>
+<script>
+(function () {
+  // An iPad says it is a Mac; the only thing that gives it away is that it
+  // can be touched in more than one place.
+  const agent = navigator.userAgent;
+  const device = /iPhone/.test(agent) ? 'iPhone'
+    : /iPad/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1) ? 'iPad'
+    : /Android/.test(agent) ? 'Android device'
+    : /Macintosh/.test(agent) ? 'Mac'
+    : /Windows/.test(agent) ? 'PC' : 'device';
+  const browser = /CriOS|Chrome/.test(agent) ? 'Chrome' : /FxiOS|Firefox/.test(agent) ? 'Firefox' : /Safari/.test(agent) ? 'Safari' : 'Browser';
+
+  // The code a link carries comes after the `#`, which is never sent — so it
+  // is presented by this button and not by whatever merely fetched the link.
+  const carried = location.hash.slice(1);
+  // Somebody who typed the address first and then followed the link is still
+  // on this page: only the part after the `#` changed, and nothing reloads
+  // for that by itself.
+  addEventListener('hashchange', () => location.reload());
+  const lead = document.getElementById('lead');
+  const digits = document.getElementById('digits');
+  const go = document.getElementById('go');
+  const problem = document.getElementById('problem');
+
+  if (carried) {
+    lead.textContent = 'This ' + device + ' has not been added yet. Adding it is once — there is no password.';
+    go.textContent = 'Use Cadence on this ' + device;
+  } else {
+    lead.textContent = 'On the Mac, open Cadence › Settings › Devices, choose Add a Device, and type the six digits it shows.';
+    digits.hidden = false;
+    go.textContent = 'Add this ' + device;
+    digits.focus();
+  }
+
+  document.getElementById('form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const code = carried || digits.value.replace(/\D/g, '');
+    if (!code) return;
+    go.disabled = true;
+    problem.textContent = '';
+    try {
+      const response = await fetch('/pair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, name: device + ' · ' + browser }),
+      });
+      const reply = await response.json();
+      if (reply.ok) return location.replace('/');
+      problem.textContent = reply.error;
+      // A link is good once. After that the digits are the way in.
+      if (carried) { history.replaceState(null, '', '/pair'); setTimeout(() => location.reload(), 2500); }
+    } catch (_) {
+      problem.textContent = 'The Mac did not answer.';
+    }
+    go.disabled = false;
+  });
+})();
+</script>
+</body>
+</html>

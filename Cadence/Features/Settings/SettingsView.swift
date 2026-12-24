@@ -1,20 +1,33 @@
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 struct SettingsView: View {
+    /// Opens where it was left. Somebody adding a second device has come
+    /// back for the panel they were in, not for the first one.
+    @AppStorage("settingsTab") private var tab = "appearance"
+
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             AppearanceSettings()
                 .tabItem { Label("Appearance", systemImage: "paintbrush") }
+                .tag("appearance")
             PlanningSettings()
                 .tabItem { Label("Planning", systemImage: "clock") }
+                .tag("planning")
             CalendarSettings()
                 .tabItem { Label("Calendars", systemImage: "calendar") }
+                .tag("calendars")
             NotificationSettings()
                 .tabItem { Label("Alerts", systemImage: "bell") }
+                .tag("alerts")
+            DeviceSettings()
+                .tabItem { Label("Devices", systemImage: "ipad.and.iphone") }
+                .tag("devices")
             UpdateSettings()
                 .tabItem { Label("Updates", systemImage: "arrow.down.circle") }
+                .tag("updates")
         }
-        .frame(width: 540, height: 420)
+        .frame(width: 540, height: 460)
     }
 }
 
@@ -536,5 +549,144 @@ private struct CommandLineToolRow: View {
             failure = message
         }
         status = CommandLineTool.status
+    }
+}
+
+/// Where else Cadence can be opened, and by what.
+///
+/// Off by default in the sense that matters: the page answers a browser on
+/// this Mac and nothing else until the picker says otherwise. Nothing here
+/// asks for a password, because nothing checks one — see `WebSharing`.
+private struct DeviceSettings: View {
+    @Environment(WebSharing.self) private var sharing
+    @State private var host = ""
+
+    var body: some View {
+        @Bindable var sharing = sharing
+        let addresses = sharing.addresses
+
+        Form {
+            Section("In a browser") {
+                Picker("Cadence can be opened", selection: $sharing.access) {
+                    Text("On this Mac only").tag(WebSharing.Access.thisMac)
+                    Text("On devices I add").tag(WebSharing.Access.network)
+                }
+
+                LabeledContent("On this Mac") {
+                    Link("127.0.0.1:\(String(sharing.port))",
+                         destination: URL(string: "http://127.0.0.1:\(sharing.port)")!)
+                }
+
+                if let problem = sharing.problem {
+                    Text(problem)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                }
+
+                Text(sharing.access == .network
+                     ? "Anything on a network this Mac is on can reach the page that asks for a code; "
+                       + "only a device added below gets past it. The connection is not encrypted — "
+                       + "on Wi-Fi you would not trust, come in over Tailscale or a VPN."
+                     : "The same window, in a browser. Nothing off this Mac can reach it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if sharing.access == .network {
+                Section("Devices") {
+                    if sharing.devices.isEmpty, sharing.pairing == nil {
+                        Text("None yet. A device is added once and remembered — there is no password to keep.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(sharing.devices) { device in
+                        LabeledContent {
+                            Button("Remove") { sharing.remove(device) }
+                                .controlSize(.small)
+                        } label: {
+                            Text(device.name)
+                            Text("Added \(device.added.formatted(date: .abbreviated, time: .omitted)) · "
+                                 + "last here \(device.lastSeen.formatted(.relative(presentation: .named)))")
+                        }
+                    }
+
+                    if let pairing = sharing.pairing {
+                        PairingCard(
+                            pairing: pairing,
+                            link: sharing.pairingLink(host: chosen(from: addresses), pairing: pairing),
+                            open: "\(chosen(from: addresses)):\(String(sharing.port))"
+                        )
+                        if addresses.count > 1 {
+                            Picker("Reach this Mac at", selection: Binding(
+                                get: { chosen(from: addresses) }, set: { host = $0 }
+                            )) {
+                                ForEach(addresses) { Text("\($0.host) — \($0.label)").tag($0.host) }
+                            }
+                        }
+                        Button("Cancel") { sharing.cancelPairing() }
+                            .controlSize(.small)
+                    } else if addresses.isEmpty {
+                        Text("This Mac is not on a network.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Button("Add a Device…") { sharing.beginPairing() }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func chosen(from addresses: [WebSharing.Address]) -> String {
+        addresses.contains { $0.host == host } ? host : (addresses.first?.host ?? "")
+    }
+}
+
+/// The code, both ways of presenting it, and how long it has.
+private struct PairingCard: View {
+    var pairing: WebSharing.Pairing
+    var link: String
+    var open: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Metrics.comfortable) {
+            if let image = Self.code(for: link) {
+                Image(nsImage: image)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 124, height: 124)
+                    // A camera finds the code by the white around it, and
+                    // in a dark window there is none unless it is put there.
+                    .padding(6)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 6))
+                    .accessibilityLabel("A code for the device's camera")
+            }
+            VStack(alignment: .leading, spacing: Metrics.regular) {
+                Text("Point the device's camera at this.")
+                if let digits = pairing.digits {
+                    Text("Or open \(open) on it and type")
+                        .foregroundStyle(.secondary)
+                    Text(digits.prefix(3) + " " + digits.suffix(3))
+                        .font(.system(.title2, design: .monospaced).weight(.semibold))
+                        .textSelection(.enabled)
+                }
+                Text("Good until \(pairing.expires.formatted(date: .omitted, time: .shortened)), for one device.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private static func code(for text: String) -> NSImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage else { return nil }
+        let representation = NSCIImageRep(ciImage: output)
+        let image = NSImage(size: representation.size)
+        image.addRepresentation(representation)
+        return image
     }
 }

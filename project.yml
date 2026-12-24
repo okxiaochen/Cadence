@@ -32,6 +32,13 @@ targets:
         # the app's `@main` and the app cannot build at all.
         excludes:
           - CLI/**
+          - WebUI/**
+      # The page that draws the window. A folder reference, so it lands in
+      # Resources as a folder: as individual resources every file is flattened
+      # into one directory and `js/core.js` is no longer where the page asks.
+      - path: Cadence/WebUI
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: GRDB
         product: GRDB
