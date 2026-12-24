@@ -261,6 +261,21 @@ final class WebServer {
             return json("{\"ok\":false,\"error\":\"Wrong origin.\"}", status: "403 Forbidden")
         }
 
+        // What "Add to Home Screen" reads. Given to anybody, because it says
+        // nothing: the one thing of value in it is a handoff code, and that
+        // is only put in for a caller who already has it.
+        if request.method == "GET", request.path == "/manifest.webmanifest" {
+            let code = request.query["h"] ?? ""
+            let start = sharing.isHandoff(code) ? "/pair#\(code)" : "/"
+            let manifest: [String: Any] = [
+                "name": "Cadence", "short_name": "Cadence",
+                "display": "standalone", "scope": "/", "start_url": start,
+                "icons": [["src": "/icon.png", "sizes": "180x180", "type": "image/png"]],
+            ]
+            let data = (try? JSONSerialization.data(withJSONObject: manifest)) ?? Data("{}".utf8)
+            return send("200 OK", "application/manifest+json", data)
+        }
+
         var cookie: [String] = []
         if !isLocal {
             guard reach == .network else {
@@ -301,6 +316,9 @@ final class WebServer {
                 return json("{\"ok\":false,\"error\":\"This device has not been added.\"}", status: "401 Unauthorized")
             }
             sharing.sawDevice(known)
+            if request.method == "POST", request.path == "/api/handoff" {
+                return json("{\"code\":\"\(sharing.handoff(for: known) ?? "")\"}")
+            }
             // Opening the page pushes the cookie's end date out again, so a
             // device in use is never asked twice and one put in a drawer for
             // a year is.

@@ -13,6 +13,16 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Adding Cadence to an iPad's Home Screen no longer asks for a second
+  code.** To iOS the icon is a separate browser, so it used to open on the
+  page asking for six digits from a Mac that might be in another room. Now an
+  iPad that has already been added vouches for its own icon: add to the Home
+  Screen from Safari, open it, and it is in. It shows up in Settings › Devices
+  as its own entry, "iPad · Home Screen", and can be removed on its own.
+
+  An icon made before this update still asks once. Remove it and add it again
+  from Safari.
+
 ## 0.15.0 — 2026-12-24
 
 - **The window has been rebuilt from the inside.** The sidebar, the list, the

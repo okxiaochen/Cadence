@@ -59,6 +59,10 @@
   // The code a link carries comes after the `#`, which is never sent — so it
   // is presented by this button and not by whatever merely fetched the link.
   const carried = location.hash.slice(1);
+  // Opened from a Home Screen icon. The icon was made by a device that is
+  // already in, and carries a code from it — so there is nobody to ask and
+  // nothing to press: this is that device's own Home Screen.
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   // Somebody who typed the address first and then followed the link is still
   // on this page: only the part after the `#` changed, and nothing reloads
   // for that by itself.
@@ -88,18 +92,26 @@
       const response = await fetch('/pair', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, name: device + ' · ' + browser }),
+        body: JSON.stringify({ code, name: device + ' · ' + (standalone ? 'Home Screen' : browser) }),
       });
       const reply = await response.json();
       if (reply.ok) return location.replace('/');
+      // A link is good once. After that the digits are the way in — at
+      // once for an icon, whose code nobody chose to present.
+      if (carried && standalone) return void location.replace('/pair?typed');
       problem.textContent = reply.error;
-      // A link is good once. After that the digits are the way in.
       if (carried) { history.replaceState(null, '', '/pair'); setTimeout(() => location.reload(), 2500); }
     } catch (_) {
       problem.textContent = 'The Mac did not answer.';
     }
     go.disabled = false;
   });
+
+  if (carried && standalone) {
+    document.querySelector('main').style.visibility = 'hidden';
+    document.getElementById('form').requestSubmit();
+    setTimeout(() => { document.querySelector('main').style.visibility = ''; }, 1500);
+  }
 })();
 </script>
 </body>

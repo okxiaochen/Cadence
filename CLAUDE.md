@@ -537,6 +537,20 @@ The link's code is after a `#`, so fetching the link — a message preview —
 spends nothing; the page's button presents it. Six digits get five guesses.
 A non-GET whose `Origin` is not its own `Host` is refused whoever sent it.
 
+**A device may vouch for one more: its own Home Screen.** To iOS a page
+added to the Home Screen is a separate browser with no cookies, so it arrived
+as a stranger and was asked for a code. The page (`C.offerHomeScreen`) asks
+`POST /api/handoff` for a one-time code and puts it in the `start_url` of
+`/manifest.webmanifest`; the icon opens on `/pair#code`, and the pair page,
+seeing it is standalone, presents it without a button. Three things hold it
+together: `GET /pair` from a device that is in redirects to `/` (the icon
+opens that address on **every** launch, forever); a wrong code longer than
+eight characters is not counted as a guess at the digits (same reason — the
+spent code is presented again whenever the icon's cookie is gone); and the
+same code is handed back until it is used, so a reload does not kill the one
+an icon was just made with. The manifest itself is given to anybody: the code
+goes in only for a caller who already has it.
+
 `scripts/web-test.sh devices` checks all of this from this Mac, as a second
 browser that reaches it by one of its own addresses. It opens the scratch
 copy to the network while it runs and puts the setting back.

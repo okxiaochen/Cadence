@@ -329,5 +329,5 @@
 
   // ---- Start ---------------------------------------------------------------
 
-  if (!C.inApp) C.listen();
+  if (!C.inApp) { C.listen(); C.offerHomeScreen(); }
 })();

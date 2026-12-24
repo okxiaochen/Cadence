@@ -126,6 +126,71 @@ final class WebSharingTests: XCTestCase {
         XCTAssertNil(again.device(holding: held + "x"))
     }
 
+    // MARK: - From the browser to the Home Screen
+
+    private func addedDevice(_ name: String = "iPad · Safari") throws -> (WebSharing.Device, String) {
+        let offered = sharing.beginPairing()
+        let held = try XCTUnwrap(token(sharing.redeem(code: offered.secret, deviceName: name)))
+        return (try XCTUnwrap(sharing.device(holding: held)), held)
+    }
+
+    /// The whole point: no second trip to the Mac for what the person holding
+    /// it thinks of as the same iPad.
+    func testADeviceCanVouchForItsOwnHomeScreenOnce() throws {
+        let (device, _) = try addedDevice()
+        let code = try XCTUnwrap(sharing.handoff(for: device))
+        XCTAssertTrue(sharing.isHandoff(code))
+
+        let icon = try XCTUnwrap(token(sharing.redeem(code: code, deviceName: "iPad · Home Screen")))
+        XCTAssertEqual(sharing.devices.map(\.name), ["iPad · Safari", "iPad · Home Screen"])
+        XCTAssertEqual(sharing.device(holding: icon)?.name, "iPad · Home Screen")
+
+        XCTAssertFalse(sharing.isHandoff(code))
+        XCTAssertNil(token(sharing.redeem(code: code, deviceName: "Somebody else")))
+        XCTAssertEqual(sharing.devices.count, 2)
+    }
+
+    /// Reloading the page must not kill the code an icon was just made with.
+    func testTheSameCodeIsHandedBackUntilItIsUsed() throws {
+        let (device, _) = try addedDevice()
+        let first = try XCTUnwrap(sharing.handoff(for: device))
+        XCTAssertEqual(sharing.handoff(for: try XCTUnwrap(sharing.devices.first)), first)
+        _ = sharing.redeem(code: first, deviceName: "x")
+        XCTAssertNotEqual(sharing.handoff(for: try XCTUnwrap(sharing.devices.first)), first)
+    }
+
+    func testOnlyAHashOfTheHandoffIsKept() throws {
+        let (device, _) = try addedDevice()
+        let code = try XCTUnwrap(sharing.handoff(for: device))
+        let stored = String(decoding: try XCTUnwrap(defaults.data(forKey: "webDevices")), as: UTF8.self)
+        XCTAssertFalse(stored.contains(code))
+        // An icon made before the app was restarted still gets in.
+        XCTAssertNotNil(token(try make().redeem(code: code, deviceName: "iPad · Home Screen")))
+    }
+
+    func testARemovedDeviceVouchesForNobody() throws {
+        let (device, _) = try addedDevice()
+        let code = try XCTUnwrap(sharing.handoff(for: device))
+        sharing.remove(device)
+        XCTAssertFalse(sharing.isHandoff(code))
+        XCTAssertNil(token(sharing.redeem(code: code, deviceName: "x")))
+        XCTAssertNil(sharing.handoff(for: device))
+    }
+
+    /// An icon goes on presenting the code it was made with every time it is
+    /// opened without a cookie. That is not somebody guessing at six digits,
+    /// and must not use the guesses up.
+    func testASpentLongCodeDoesNotCountAsAGuess() throws {
+        let (device, _) = try addedDevice()
+        let code = try XCTUnwrap(sharing.handoff(for: device))
+        _ = sharing.redeem(code: code, deviceName: "x")
+
+        let offered = sharing.beginPairing()
+        for _ in 0..<8 { XCTAssertNil(token(sharing.redeem(code: code, deviceName: "x"))) }
+        XCTAssertNotNil(sharing.pairing, "a spent handoff code used up the digits' guesses")
+        XCTAssertNotNil(token(sharing.redeem(code: try XCTUnwrap(offered.digits), deviceName: "x")))
+    }
+
     func testTheCookieIsKeptFromScriptsAndOtherSites() {
         let header = WebSharing.cookieHeader("abc")
         XCTAssertTrue(header.contains("HttpOnly"))

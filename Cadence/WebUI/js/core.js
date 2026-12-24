@@ -41,6 +41,27 @@ if (C.remote) {
   } catch (_) { /* private browsing, or nothing kept yet */ }
 }
 
+// "Add to Home Screen" on iOS makes what is, to cookies, a different browser:
+// the icon would open on the page that asks for a code. So this device — which
+// is already in — asks the Mac for a code it may hand on once, and offers it
+// through the manifest the icon is made from. Not in the app's own window,
+// not on the Mac, and not from an icon, which has nothing further to make.
+C.offerHomeScreen = async function () {
+  // An icon opens on the address it was made with, code and all, every time;
+  // once it is in, that lands here with the spent code still showing.
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  if (!C.remote || standalone || document.querySelector('link[rel="manifest"]')) return;
+  try {
+    const { code } = await (await fetch('/api/handoff', { method: 'POST' })).json();
+    if (!code) return;
+    const link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = '/manifest.webmanifest?h=' + encodeURIComponent(code);
+    document.head.appendChild(link);
+  } catch (_) { /* the icon will ask for a code, as it always did */ }
+};
+
 // Where an arrangement is remembered: by the app for its own window, on the
 // device for anything else.
 C.keepArrangement = function (action, args) {

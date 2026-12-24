@@ -155,6 +155,46 @@ try {
     await page.waitForSelector('.row[data-id]');
   });
 
+  await check('the device\'s Home Screen icon gets in by itself, once', async () => {
+    // What "Add to Home Screen" reads: the manifest the page offers.
+    await page.waitForSelector('link[rel="manifest"]', { state: 'attached', timeout: 4000 });
+    const href = await page.evaluate(() => document.querySelector('link[rel="manifest"]').href);
+    const manifest = await (await get(href)).json();
+    ok(/^\/pair#.{20,}/.test(manifest.start_url), `the icon would open ${manifest.start_url}`);
+    expect(manifest.display, 'standalone', 'how the icon opens');
+    // Asked for without the code, it gives nothing away.
+    expect((await (await get(away + '/manifest.webmanifest?h=made-up')).json()).start_url, '/', 'a manifest for a stranger');
+
+    // The icon: its own cookies, none of them, and it says it is standalone.
+    const before = (await debug('sharing')).devices;
+    const icon = await browser.newContext({ ...devices['iPad Pro 11 landscape'] });
+    await icon.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+    const opened = await icon.newPage();
+    await opened.goto(away + manifest.start_url);
+    await opened.waitForSelector('.row[data-id]', { timeout: 6000 });
+    const now = (await debug('sharing')).devices;
+    const added = now.find((d) => !before.some((b) => b.id === d.id));
+    ok(added, 'the icon was not added to the list');
+    expect(added.name, 'iPad · Home Screen', 'what the Mac calls it');
+    ok(!(await opened.evaluate(() => document.querySelector('link[rel="manifest"]'))), 'an icon offered to make another icon');
+
+    // Every later launch opens the same address, with the cookie it now has.
+    await opened.goto(away + manifest.start_url);
+    await opened.waitForSelector('.row[data-id]', { timeout: 6000 });
+    expect((await debug('sharing')).devices.length, now.length, 'devices after opening the icon again');
+
+    // And the same address from anything else is back to asking for digits.
+    const stranger = await browser.newContext({ ...devices['iPad Pro 11 landscape'] });
+    await stranger.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+    const third = await stranger.newPage();
+    await third.goto(away + manifest.start_url);
+    await third.waitForSelector('#digits:not([hidden])', { timeout: 6000 });
+    expect((await debug('sharing')).devices.length, now.length, 'devices after a spent code was presented');
+    await stranger.close();
+    await icon.close();
+    await debug('forget', added.id);
+  });
+
   await check('what the Mac changes is on the device at once', async () => {
     const before = await state();
     const row = before.sections.flatMap((s) => s.items)[0];

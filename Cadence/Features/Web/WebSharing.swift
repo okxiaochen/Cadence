@@ -36,6 +36,9 @@ final class WebSharing {
         var hash: String
         var added: Date
         var lastSeen: Date
+        /// The hash of a code this device may hand to one other place — in
+        /// practice its own Home Screen. See `handoff(for:)`.
+        var handoff: String?
     }
 
     struct Pairing: Equatable {
@@ -86,6 +89,9 @@ final class WebSharing {
     @ObservationIgnored private var server: WebServer?
     @ObservationIgnored private var hashes: [String: String] = [:]
     @ObservationIgnored private var saveSeenAfter: [String: Date] = [:]
+    /// The handoff codes themselves, by device, for as long as this run
+    /// lasts. Only their hashes are written down.
+    @ObservationIgnored private var handoffCodes: [String: String] = [:]
     @ObservationIgnored private var awake: (any NSObjectProtocol)?
     @ObservationIgnored private var awakeSerial = 0
 
@@ -182,6 +188,7 @@ final class WebSharing {
     }
 
     func remove(_ device: Device) {
+        handoffCodes[device.id] = nil
         devices.removeAll { $0.id == device.id }
         reindex()
         save()
@@ -221,13 +228,27 @@ final class WebSharing {
     func cancelPairing() { pairing = nil }
 
     func redeem(code: String, deviceName: String) -> Redemption {
+        let code = code.filter { !$0.isWhitespace }
+
+        // A device vouching for its own Home Screen. Looked for first, and
+        // spent whether or not anything else is on offer.
+        if !code.isEmpty, let index = devices.firstIndex(where: { $0.handoff == Self.hash(code) }) {
+            handoffCodes[devices[index].id] = nil
+            devices[index].handoff = nil
+            return .paired(token: add(named: deviceName))
+        }
+
         if let current = pairing, current.expires <= Date() { pairing = nil }
         guard var current = pairing else {
             return .refused("No code is waiting on the Mac. Ask for a new one in Settings › Devices.")
         }
-        let code = code.filter { !$0.isWhitespace }
         guard !code.isEmpty, code == current.secret || code == current.digits else {
-            // Six digits are a million guesses; five are allowed.
+            // Six digits are a million guesses; five are allowed. Only
+            // something that could have been a guess at them is counted: a
+            // Home Screen icon presenting the long code it was made with,
+            // long after that code was spent, is not somebody guessing — and
+            // would otherwise use up the five on every launch.
+            guard code.count <= 8 else { return .refused("That code has already been used.") }
             current.misses += 1
             pairing = current.misses >= 5 ? nil : current
             return .refused(current.misses >= 5
@@ -236,7 +257,10 @@ final class WebSharing {
         }
         // One code, one device.
         pairing = nil
+        return .paired(token: add(named: deviceName))
+    }
 
+    private func add(named deviceName: String) -> String {
         let token = Self.randomToken(bytes: 32)
         let name = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
             .filter { !$0.isNewline }
@@ -249,7 +273,37 @@ final class WebSharing {
         ))
         reindex()
         save()
-        return .paired(token: token)
+        return token
+    }
+
+    // MARK: - From the browser to the Home Screen
+
+    /// A code this device can pass to its own Home Screen icon.
+    ///
+    /// On iOS a page added to the Home Screen is a separate browser as far as
+    /// cookies go: it arrives as a device nobody has added, and asked for a
+    /// second code — from a Mac that may be in another room — for what the
+    /// person holding it considers the same iPad. So a device that is already
+    /// in may vouch for one more. The page asks for this code and puts it in
+    /// the web app manifest's `start_url`; the icon made from that manifest
+    /// opens on the pairing page carrying it, and is added without a word.
+    ///
+    /// One at a time per device, good once, and gone with the device. The
+    /// same code is handed back for as long as this run lasts, so reloading
+    /// the page does not quietly kill the code an icon was just made with.
+    func handoff(for device: Device) -> String? {
+        guard let index = devices.firstIndex(where: { $0.id == device.id }) else { return nil }
+        if let code = handoffCodes[device.id], devices[index].handoff == Self.hash(code) { return code }
+        let code = Self.randomToken(bytes: 24)
+        handoffCodes[device.id] = code
+        devices[index].handoff = Self.hash(code)
+        save()
+        return code
+    }
+
+    /// Whether this is a handoff code that would still work.
+    func isHandoff(_ code: String) -> Bool {
+        !code.isEmpty && devices.contains { $0.handoff == Self.hash(code) }
     }
 
     func pairingLink(host: String, pairing: Pairing) -> String {
