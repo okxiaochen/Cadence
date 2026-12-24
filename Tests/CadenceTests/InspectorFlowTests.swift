@@ -103,38 +103,4 @@ final class InspectorFlowTests: XCTestCase {
         model.inspect(todo.id)
         XCTAssertEqual(model.inspectRequests, once + 1, "re-asking re-places it")
     }
-
-    // MARK: - Clicking away
-
-    private func closes(
-        from before: String?, to after: String?,
-        requests: (Int, Int) = (1, 1)
-    ) -> Bool {
-        AppModel.clickOutsideClosesPanel(
-            idBefore: before, idAfter: after,
-            requestsBefore: requests.0, requestsAfter: requests.1
-        )
-    }
-
-    func testAClickThatChangedNothingPutsThePanelAway() {
-        // Empty space, the calendar, the sidebar, the toolbar: the panel
-        // cannot tell them apart and does not need to. None of them asked
-        // about a task.
-        XCTAssertTrue(closes(from: "a", to: "a"))
-    }
-
-    func testAClickOnAnotherTaskRepointsRatherThanCloses() {
-        XCTAssertFalse(closes(from: "a", to: "b"))
-    }
-
-    func testAskingForDetailKeepsItOpenEvenOnTheSameTask() {
-        // Double-clicking the task already shown: the id does not move, so
-        // only the request counter says this click was about a task.
-        XCTAssertFalse(closes(from: "a", to: "a", requests: (1, 2)))
-    }
-
-    func testAClosedPanelIsNotClosedAgain() {
-        XCTAssertFalse(closes(from: "a", to: nil))
-        XCTAssertFalse(closes(from: nil, to: nil))
-    }
 }

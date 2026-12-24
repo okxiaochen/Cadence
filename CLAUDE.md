@@ -97,7 +97,10 @@ outside the bundle, so replacing the app never touches it.
 ## The window
 
 One window: a sidebar of projects and tags, and a detail pane that is a list, a
-calendar, or both side by side (`Features/Root/RootView.swift`).
+calendar, or both side by side. Its content is a web page — see "The
+page-drawn interface". The SwiftUI views that used to draw it were deleted in
+0.15.0; what is still SwiftUI is the menu bar popover, Settings, quick capture
+and the Time Report.
 
 There were three workspaces — **Chat**, **Knowledge**, **Schedule** — and the
 order was the claim the app made about itself: a companion that happened to
@@ -109,8 +112,8 @@ better place to meet them is the other direction — make Cadence something
 **their** AI can drive. That is what the `cadence` command line is for.
 
 So the workspace switcher is gone (a picker over one choice is not a picker)
-and `WorkspaceMode` — list, calendar, split — is the only thing left in the
-toolbar. The sidebar no longer changes with what is on screen, which is what
+and `WorkspaceMode` — list, calendar, split — is the only switch left in the
+window's header. The sidebar no longer changes with what is on screen, which is what
 the "each workspace brings its own sidebar" rule existed to avoid.
 
 ## Visual language
@@ -133,19 +136,23 @@ nothing: `.behindWindow` blending needs the `NSWindow` itself to be non-opaque,
 and any view painting its own background (`.bar`, a `List`'s scroll background,
 the toolbar) will punch an opaque hole straight through it.
 
-Two hazards there, both already paid for:
+One hazard there, already paid for: **`.hudWindow` forces a dark appearance**
+whatever the system is set to. It darkened the entire window and did not come
+back on switching style, because the material is applied to a view we do not
+own. Never pin `appearance` on those views either — inheriting is what keeps
+light/dark working.
 
-- **`.hudWindow` forces a dark appearance** whatever the system is set to. It
-  darkened the entire window and did not come back on switching style, because
-  the material is applied to a view we do not own. Never pin `appearance` on
-  those views either — inheriting is what keeps light/dark working.
-- The split view's sidebar column has its own `NSVisualEffectView` beneath the
-  `List`. Repainting it with the `.windowBackground` *material* is a near-miss
-  of `windowBackgroundColor` and the seam shows — but **do not hide it**, since
-  hiding an effect view takes its whole subtree with it and the sidebar's list
-  is one of its subviews. Cover it with a colour behind the content instead.
+The blur and its wash are still the window's (`WebRootView` applies
+`.windowBackground`). The page is told `prefs.translucent` and answers by
+painting nothing of its own behind the sidebar, the list or the calendar —
+one fill, the window's — and only in the app: a browser has nothing behind
+the page to show through.
 
 ## SwiftUI traps already hit here
+
+These apply to what is still SwiftUI — the `App` and its scenes, the menu bar
+popover, Settings, quick capture. The main window's own traps are under "The
+page-drawn interface".
 
 - **Never hand a `Scene` a freshly built `Binding` from a computed property.**
   `MenuBarExtra(isInserted: someComputedBinding)` makes a new Binding on every
@@ -171,19 +178,6 @@ Two hazards there, both already paid for:
   was *outside the 320pt clip and invisible* — the build looked exactly like
   the one without the feature. In a `.clipped()` fixed-size window, check what
   is off the edge before believing a control was not added.
-- **`.frame(minWidth:)` lowers a floor, it does not move the window**, and
-  `ToolbarItem(placement: .primaryAction)` does not reach the trailing edge on
-  macOS — items pack against the leading side. A `ToolbarItemGroup` with a
-  leading `Spacer()` becomes a flexible space and does. `.toolbarTitleMenu`
-  draws no affordance at all here: the toolbar came out pixel-identical, so the
-  title menu is a `ToolbarItem(placement: .navigation)` holding a `Menu`.
-- **Resizing the window for a layout change must not be animated.** It was, and
-  that animation *was* the stutter the user reported: the detail view swaps at
-  the old width and the window slides to the new one a fifth of a second later,
-  which reads as the window catching up with itself. Snap it with
-  `setFrame(_:display:)`. And apply it **twice**, on consecutive runloop turns —
-  SwiftUI sets the new layout's minimum on a pass of its own, and when that
-  lands after ours the window is dragged back to the *old* layout's floor.
 
 When something spins, `sample <pid>` first. If none of our symbols appear in the
 hot path it is a SwiftUI update loop, and bisecting by deleting scenes/views
@@ -395,41 +389,22 @@ at 10:30 is hiding today. Write it through `AppModel.showsOverdue`, never
 `Preferences` directly: the list observation and the sidebar badges restart off
 `query`, and setting the preference alone leaves both stale.
 
-`TaskDetailPanelController` watches the model itself rather than being driven
-by a `.task(id:)` in the root view. It used to be, and that put a window's
-visibility in the hands of a view *inside another window*: minimise the main
-window and SwiftUI stops running the task, so nothing is left to call `hide()`
-and the panel strands itself on the desktop. It is also a child window of the
-main window, which is what makes it miniaturise and close with it, and its
-level is **`.normal`, never `.floating`** — floating outranks other
-applications, which is how task notes ended up over somebody's terminal.
-Staying above the window it belongs to is the parent relationship's job.
+The detail panel is part of the page, docked inside the window. It was a
+separate floating window once (`TaskDetailPanelController`), and most of what
+that cost — stranding itself on the desktop when the main window was
+minimised, floating over other applications, needing an event monitor to
+learn it had been clicked away from — came from being a window whose
+visibility was decided by a view inside another one. Asked for with the main
+window closed or in the Dock, the window now comes with it (`CadenceApp`,
+`onChange(of: model.inspectRequests)`).
 
-Showing a `hidesOnDeactivate` panel while the app is in the background does
-nothing and nothing asks again, so the controller re-syncs on
-`didBecomeActive`: the URL handler and the menu bar both ask for a task
-*before* bringing the app forward.
-
-Clicking outside the detail panel closes it, and that is done with an
-`NSEvent` local monitor rather than from the views. The view that would have
-to report "you clicked the empty part of the list" is a SwiftUI `List`, which
-keeps its background clicks to itself — a 120pt strip of our own at the bottom
-of it was tried first and never saw one. The monitor does not need to know
-where the click landed: `AppModel.clickOutsideClosesPanel` asks what the click
-*changed*, and a click that neither re-points the panel at another task nor
-asks for one explicitly is what clicking away is. The request counter is in
-that rule so double-clicking the task already shown keeps it open rather than
-closing it on the second click.
-
-The detail panel follows `selection` while it is open, and only then —
+The panel follows `selection` while it is open, and only then —
 `AppModel.inspect(_:)` is the explicit ask (double-click, ⌘I, a link) and bare
 `inspectedID` assignment is the follow. Opening on the first single click was
-the obvious reading of "I have to click twice" and is the wrong fix: a single
-click is also how a row is selected to drag, complete or arrow through, so
-every one of those would throw a window at you. The panel places itself per
-*request* rather than per task (`inspectRequests`) — keyed on the task it slid
-to the pointer on every click, which moves the thing you are reading while you
-read it. Clearing the selection closes it; so does Escape.
+the obvious reading of "I have to click twice" and is the wrong fix with a
+mouse: a single click is also how a row is selected to drag, complete or
+arrow through. (A finger is different, and a tap does open it — see "On
+another device".) Clearing the selection closes it; so does Escape.
 
 A new task inherits the list it was typed into — project, tag, and date —
 which is why `createTodo` takes a `CaptureContext` rather than reading
@@ -479,12 +454,11 @@ Two rules the timer learned the hard way:
 
 ## The page-drawn interface
 
-On the `web-ui` branch the main window's content — sidebar, list, calendar,
-detail — is a web page in a `WKWebView` (`Cadence/WebUI/`, hosted by
-`Features/Web/`). It is **off by default**: `CADENCE_WEB_UI=1`, or
-`defaults write dev.xiaochen.Cadence webInterface -bool YES`, read once at
-launch. The SwiftUI interface stays the default until this one has everything
-it has; then it is deleted, not kept as an option.
+The main window's content — sidebar, list, calendar, detail — is a web page
+in a `WKWebView` (`Cadence/WebUI/`, hosted by `Features/Web/`). It replaced
+the SwiftUI views in 0.15.0, and those were deleted rather than kept as an
+option: two interfaces is two places for every change to be made and one of
+them to be forgotten.
 
 Why, because it will be asked again: the same four things — dragging onto the
 calendar, resizing blocks, the detail panel, switching layout — were reworked
@@ -500,7 +474,7 @@ What stays native: the window, the menu bar popover, Settings, quick capture,
 and everything below the views. The page holds **no rules**. `WebBridge.state()`
 is one snapshot out, `perform(action, args)` is the one way in, and both go
 through `AppModel` — so the invariants and undo are the ones the SwiftUI views
-had. The whole state is sent on every change; a diff protocol would be a
+had, and the ones the menu bar popover still has. The whole state is sent on every change; a diff protocol would be a
 second description of the model that could be wrong.
 
 The page is plain scripts sharing one global, `C` — no framework, no build
@@ -619,12 +593,16 @@ and **not** whether Safari on an iPad lets the page have it.
 - **No dots in an `@AppStorage` key.** `webUI.layout` is a key *path* to KVO,
   every defaults write re-evaluated the scenes, and the app spun at 86% with
   none of our frames on the stack. The keys are `webInterfaceLayout` and so on.
-- **SwiftUI puts `titlebarAppearsTransparent` back.** Setting it when the view
-  joins the window lasted until SwiftUI's next pass; the title bar came back
-  opaque over the page and WebKit inset the page 28 points to make room.
-  `CadenceWebView.holdChrome` re-checks on every `didUpdate` and corrects only
-  what has drifted. The traffic lights are re-centred there for the same
-  reason: the title bar lays them out again whenever it likes.
+- **SwiftUI puts `titlebarAppearsTransparent` back**, so the window asks
+  SwiftUI for it: `.windowStyle(.hiddenTitleBar)` on the scene. For a while
+  it was set on the `NSWindow` and re-checked on every `didUpdate`
+  (`CadenceWebView.holdChrome`), which holds only while events are arriving.
+  A window sitting in the background gets none: the day before release a
+  copy that had simply been left alone was measured with an opaque bar over
+  the page's header, half the list's name under it. `holdChrome` is still
+  there for the traffic lights, which the title bar lays out again whenever
+  it likes, and as a second line for the rest. **Measure the chrome on a
+  window that has been idle**, not one a script has just been talking to.
 - **An undo group ends with an *event*, not with a turn of the run loop.** In
   the window every action follows the click that caused it, so each is one
   undo step. Over HTTP nothing is an event, and three block moves came back
@@ -706,7 +684,7 @@ the window keeps the keyboard and ↓ does nothing until something is clicked.
 
 **Menu commands that mean something different on the page go through
 `.webCommand`**, not straight to `AppModel`: `Add Subtask` opens the task with
-the caret on a new line, where the SwiftUI interface makes a row called "New
+the caret on a new line, where the SwiftUI interface made a row called "New
 Subtask". The page decides because only the page knows what is selected,
 focused and open.
 
@@ -745,17 +723,16 @@ app, delete the file rather than reading further into it.
 working off the rendered image and was not: the numbers were identical to the
 broken build, byte for byte. Sample the columns and compare. `PIL` is available.
 
-Two things still cannot be checked this way: **drag-and-drop**, which needs
-input events, and anything about feel rather than appearance. Say so rather
-than implying otherwise.
+A picture cannot show a drag — `scripts/web-test.sh` is what checks those —
+or anything about feel rather than appearance. Say so rather than implying
+otherwise.
 
-The window's *content* exposes an empty accessibility tree, but the **toolbar
-and the menu bar do not** — `click (first button of toolbar 1 of window 1)`
-presses the sidebar toggle and `click menu item "Split" of menu 1 of menu bar
-item "View"` changes layout. With Quartz reading the window's width back, every
-sizing claim here is measurable; none of them should be asserted from reading
-the code. (A `set size of window 1` in the first seconds after launch is pulled
-back by our own sizing pass — that is not the window refusing to resize.)
+The **menu bar** can be pressed from a script without bringing the app
+forward — `click menu item "Settings…" of menu 1 of menu bar item 2 of menu
+bar 1` — and that is the way into Settings. The windows themselves cannot be
+reached that way: System Events lists none for a copy running in the
+background. Settings opens on the tab it was left on (`settingsTab` in
+defaults), which is also how a script gets a picture of one particular panel.
 
 `LiveCLITests` run against the real `claude` CLI and spend the user's tokens —
 opt in with `TEST_RUNNER_CADENCE_LIVE_CLI=1` and only when it earns it.

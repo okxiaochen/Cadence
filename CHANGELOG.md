@@ -13,6 +13,45 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **The window has been rebuilt from the inside.** The sidebar, the list, the
+  calendar and a task's details are drawn afresh, and the four things that
+  were awkward are the four that changed most:
+
+  - **Dragging a task onto the calendar** shows the block where it will land,
+    with its start and end, before you let go. It snaps to the quarter hour,
+    the grid scrolls when you hold near its top or bottom, and a day's heading
+    takes a task as an all-day one.
+  - **Blocks resize from either edge** — including fifteen-minute ones, which
+    could not be resized at all — and say their times and length as you pull.
+    Drag a block back onto the list to take it off the calendar.
+  - **A task's details open inside the window**, as a panel on the right,
+    instead of in a separate floating one. Title and notes first; date, time,
+    length, project, priority and tags are a row of small buttons under them.
+    It stays open while you click around, so you can read it and drag at the
+    same time. Escape closes it.
+  - **Switching between list, calendar and both no longer resizes the
+    window.** The panes open and close where they are.
+
+  The sidebar's width can be dragged, and it slides over the content when the
+  window is too narrow to hold it. Subtasks can be dragged into order, and a
+  task dragged beside a subtask becomes one. Everything is one undo step, as
+  before.
+
+- **Cadence on an iPad, or any other device.** Settings › Devices. Leave it
+  on "This Mac only" and nothing changes: the same window can be opened in a
+  browser on this Mac, and nothing off it can reach it. Switch it to devices
+  you add, and the Mac shows a code — point the device's camera at it, or
+  type six digits — and that device is remembered from then on. **There is no
+  password.** A device you no longer want is one click on Remove.
+
+  On a touch screen, hold a task for a moment to pick it up; tap it to open
+  it. The connection is not encrypted on its own, so away from home come in
+  over Tailscale or a VPN rather than open Wi-Fi.
+
+- Two things work differently on purpose. A subtask can no longer have
+  subtasks of its own — the list never showed them. And an all-day task on
+  the calendar is selected by one click and opened by two, like a row.
+
 ## 0.14.0 — 2026-12-19
 
 - **The window is lighter, and gives each pane its own room.** The list and

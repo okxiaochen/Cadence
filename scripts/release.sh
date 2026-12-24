@@ -98,6 +98,13 @@ HELPER="$APP/Contents/Helpers/cadence"
 codesign --verify "$HELPER" || { echo "the embedded cadence is not signed" >&2; exit 1; }
 "$HELPER" --version
 
+# The window is a page, and the page is a folder copied into the app. Dropped,
+# nothing fails to build: the release simply opens an empty window.
+echo "==> the page"
+for file in index.html pair.html app.css js/core.js js/main.js; do
+  [[ -s "$APP/Contents/Resources/WebUI/$file" ]] || { echo "no WebUI/$file in the app" >&2; exit 1; }
+done
+
 echo "==> designated requirement"
 codesign -d -r- "$APP" 2>&1 | grep designated || true
 ZIP="dist/Cadence-$VERSION-macOS.zip"

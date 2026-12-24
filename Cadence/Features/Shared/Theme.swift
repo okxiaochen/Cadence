@@ -42,19 +42,6 @@ struct Dot: View {
     }
 }
 
-struct TagChip: View {
-    var tag: Tag
-
-    var body: some View {
-        Text(tag.name)
-            .font(.caption2)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1)
-            .background(Color(hex: tag.colorHex).opacity(0.18), in: Capsule())
-            .foregroundStyle(Color(hex: tag.colorHex))
-    }
-}
-
 extension Color {
     /// A darkened or lightened version of a tint, for text sitting on a wash of
     /// that same tint. A saturated hue at full strength is unreadable at 11pt

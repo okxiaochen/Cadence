@@ -18,7 +18,7 @@ xattr -dr com.apple.quarantine /Applications/Cadence.app
 
 Requires macOS 15 or later. Building it yourself avoids all of this.
 
-Three view modes, switched from the toolbar or the View menu: **List**,
+Three view modes, switched from the window's header or the View menu: **List**,
 **Calendar**, and **Split** (list on the left, grid on the right — drag from one
 to the other to schedule).
 
@@ -54,6 +54,8 @@ installed app. Opt in per run with `CADENCE_RESET_DB=1`.
 - Open tasks mirrored to an Apple Reminders list, so they reach your phone and
   Siri — tick one there and it completes here
 - A menu bar agenda that can be pointed at today, a project, or a tag
+- The same window in a browser — on this Mac, or on an iPad you have added in
+  Settings › Devices. A device is added once with a code; there is no password
 
 Cadence has **no AI of its own**, deliberately. Anyone who wants one already
 has a CLI they trust and have tuned, and would not come and tune a second one

@@ -88,8 +88,8 @@ final class ExternalChangeWatch {
     }
 
     /// The watch drives its own cadence rather than being told when to by a
-    /// view, for the reason `TaskDetailPanelController` learned the hard way:
-    /// a view's lifecycle is not the app's. SwiftUI stops running the tasks in
+    /// view, for a reason the old detail panel learned the hard way: a view's
+    /// lifecycle is not the app's. SwiftUI stops running the tasks in
     /// a minimised window, and a list that stops refreshing when you minimise
     /// the window is exactly the stale-data bug this prevents.
     private func observeActivation() {

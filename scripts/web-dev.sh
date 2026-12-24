@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs the page-drawn interface on made-up tasks, beside the installed app.
+# Runs a scratch copy of the app on made-up tasks, beside the installed one.
 #
 #   scripts/web-dev.sh            build, and launch in the background
 #   scripts/web-dev.sh --reseed   the same, on a fresh set of tasks
@@ -98,7 +98,6 @@ fi
 # -g: behind whatever is in front. Starting it is not a reason to take focus.
 open -n -g -a "$app" \
   --env CADENCE_DB="$db" \
-  --env CADENCE_WEB_UI=1 \
   --env CADENCE_WEB_PORT="$port" \
   --env CADENCE_WEB_DIR="$root/Cadence/WebUI"
 

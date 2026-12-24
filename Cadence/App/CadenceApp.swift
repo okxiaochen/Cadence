@@ -13,10 +13,8 @@ struct CadenceApp: App {
     /// The View menu drives whichever interface is on screen, and the two keep
     /// their layout under different keys so trying one leaves the other as it
     /// was.
-    @AppStorage(WebInterface.isOn ? WebInterface.Key.layout : "workspaceMode")
-    private var mode: WorkspaceMode = WebInterface.isOn ? .split : .list
-    @AppStorage(WebInterface.isOn ? WebInterface.Key.showsSidebar : SidebarVisibility.key)
-    private var showsSidebar = true
+    @AppStorage(WebInterface.Key.layout) private var mode: WorkspaceMode = .split
+    @AppStorage(WebInterface.Key.showsSidebar) private var showsSidebar = true
 
     /// `@AppStorage` rather than a Binding built from Preferences: a computed
     /// property hands `MenuBarExtra` a freshly constructed Binding on every
@@ -53,6 +51,19 @@ struct CadenceApp: App {
         // are always visible still gets them. Ours is only the default.
         UserDefaults.standard.register(defaults: ["AppleShowScrollBars": "WhenScrolling"])
 
+        // The window's layout and sidebar moved to new keys when the page took
+        // over drawing it. Carried across once, so the first launch after
+        // that update opens the way the last one before it closed.
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: WebInterface.Key.layout) == nil,
+           let layout = defaults.string(forKey: "workspaceMode") {
+            defaults.set(layout, forKey: WebInterface.Key.layout)
+        }
+        if defaults.object(forKey: WebInterface.Key.showsSidebar) == nil,
+           defaults.object(forKey: "showsSidebar") != nil {
+            defaults.set(defaults.bool(forKey: "showsSidebar"), forKey: WebInterface.Key.showsSidebar)
+        }
+
         let database: AppDatabase
         var failure: String?
         do {
@@ -82,9 +93,7 @@ struct CadenceApp: App {
 
     var body: some Scene {
         Window("Cadence", id: "main") {
-            Group {
-                if WebInterface.isOn { WebRootView() } else { RootView() }
-            }
+            WebRootView()
                 .environment(model)
                 .environment(preferences)
                 .environment(updater)
@@ -112,13 +121,20 @@ struct CadenceApp: App {
                     URLCommandHandler.handle(url, model: model) { openWindow(id: $0) }
                 }
         }
+        // The page runs to the top edge and draws its own header, so the
+        // window has no title bar to draw. Asked of SwiftUI here rather than
+        // set on the `NSWindow` afterwards: SwiftUI owns the window and puts
+        // its own answer back, and in a window nobody is interacting with
+        // nothing comes round to correct it — a build measured with an
+        // opaque bar across the page's header, covering the list's name.
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1200, height: 760)
         .commands { commands }
         // The page's detail panel is inside this window. Asked for from the
         // menu bar or a notification with the window closed or in the Dock,
         // there would be nothing to see — so the window comes with it.
         .onChange(of: model.inspectRequests) { _, _ in
-            guard WebInterface.isOn, model.inspectedID != nil else { return }
+            guard model.inspectedID != nil else { return }
             let main = NSApp.windows.first { ($0.identifier?.rawValue ?? "").hasPrefix("main") }
             if let main, main.isMiniaturized { main.deminiaturize(nil) }
             if main?.isVisible != true { openWindow(id: "main") }
@@ -207,14 +223,10 @@ struct CadenceApp: App {
             .disabled(model.selection.count != 1)
 
             Button("Add Subtask") {
-                // The page opens the task and puts the caret in a new line
-                // for it; a row called "New Subtask" to be renamed afterwards
-                // is what the other interface is left with.
-                if WebInterface.isOn {
-                    NotificationCenter.default.post(name: .webCommand, object: "addSubtask")
-                } else if let id = model.selection.first {
-                    model.addSubtask(to: id)
-                }
+                // The page's to answer: it opens the task and puts the caret
+                // on a new line for it, where making a row called "New
+                // Subtask" here would leave something to rename.
+                NotificationCenter.default.post(name: .webCommand, object: "addSubtask")
             }
             .keyboardShortcut("s", modifiers: [.command, .shift])
             .disabled(model.selection.count != 1)

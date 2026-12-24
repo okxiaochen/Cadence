@@ -187,61 +187,6 @@ final class CalendarTests: XCTestCase {
         XCTAssertTrue(positioned.isEmpty)
     }
 
-    // MARK: - Geometry
-
-    private var geometry: CalendarGeometry {
-        CalendarGeometry(
-            days: [date(5, 0), date(6, 0), date(7, 0)],
-            dayWidth: 100,
-            hourHeight: 60,
-            calendar: calendar
-        )
-    }
-
-    func testTimeMapsToVerticalOffset() {
-        XCTAssertEqual(geometry.y(for: date(5, 9, 30)), 570)      // 9.5h × 60
-        // 2h × 60, less the 1pt gap that keeps back-to-back blocks apart.
-        XCTAssertEqual(geometry.height(for: interval(5, 9, 11)), 120 - CalendarGeometry.blockGap)
-    }
-
-    func testPointMapsBackToASnappedDate() {
-        // x = 150 lands in the second day column (100pt each).
-        // y = 572 at 60pt/hour is 9:32, whose nearest 15-minute mark is 9:30…
-        XCTAssertEqual(geometry.date(at: CGPoint(x: 150, y: 572), snapMinutes: 15), date(6, 9, 30))
-        // …while 9:38 rounds up to 9:45.
-        XCTAssertEqual(geometry.date(at: CGPoint(x: 150, y: 578), snapMinutes: 15), date(6, 9, 45))
-    }
-
-    func testPointBeyondTheLastColumnClampsToIt() {
-        let result = geometry.date(at: CGPoint(x: 9_999, y: 60), snapMinutes: 15)
-        XCTAssertEqual(result, date(7, 1))
-    }
-
-    func testNegativeYClampsToMidnight() {
-        let result = geometry.date(at: CGPoint(x: 10, y: -400), snapMinutes: 15)
-        XCTAssertEqual(result, date(5, 0))
-    }
-
-    func testRepositionKeepsDurationAndStaysInsideTheDay() {
-        let original = interval(5, 9, 11)
-
-        let moved = geometry.reposition(original, toStart: date(6, 14))
-        XCTAssertEqual(moved, interval(6, 14, 16))
-
-        // Dropping a two-hour block at 23:00 pins it to 22:00–24:00.
-        let clamped = geometry.reposition(original, toStart: date(6, 23))
-        XCTAssertEqual(clamped.duration, original.duration)
-        XCTAssertEqual(clamped.end, calendar.startOfDay(for: date(7, 0)))
-    }
-
-    func testOverlapColumnsProduceSideBySideRects() {
-        let left = geometry.rect(interval: interval(5, 9, 10), dayIndex: 0, column: 0, columnCount: 2)
-        let right = geometry.rect(interval: interval(5, 9, 10), dayIndex: 0, column: 1, columnCount: 2)
-        XCTAssertLessThan(left.minX, right.minX)
-        XCTAssertEqual(left.width, right.width)
-        XCTAssertLessThanOrEqual(right.maxX, geometry.dayWidth)
-    }
-
     // MARK: - Working hours
 
     /// Working hours are gone; the grid now opens an hour before the earliest
@@ -279,52 +224,7 @@ final class CalendarTests: XCTestCase {
 
     // MARK: - Resizing
 
-    func testResizeEdgeIgnoresHorizontalDrift() {
-        // Dragging an edge sideways must keep it on the block's own day,
-        // otherwise a block would end on a different day than it starts.
-        let day = date(5, 0)
-        let onDay = geometry.date(onDay: day, atY: 630, snapMinutes: 15)
-        XCTAssertEqual(onDay, date(5, 10, 30))
-
-        // The same y through the x-aware lookup lands on whichever column x hits.
-        XCTAssertEqual(geometry.date(at: CGPoint(x: 250, y: 630), snapMinutes: 15), date(7, 10, 30))
-    }
-
-    func testResizeEdgeClampsToTheDay() {
-        let day = date(5, 0)
-        XCTAssertEqual(geometry.date(onDay: day, atY: -500, snapMinutes: 15), date(5, 0))
-        XCTAssertEqual(
-            geometry.date(onDay: day, atY: 99_999, snapMinutes: 15),
-            calendar.startOfDay(for: date(6, 0))
-        )
-    }
-
     // MARK: - Adjacent blocks must not collide
-
-    func testBackToBackBlocksDoNotOverlapOnScreen() {
-        // 9–11 and 11–12 share an instant but not an interval; their rects
-        // must not, or they read as one merged box.
-        let first = geometry.rect(interval: interval(5, 9, 11), dayIndex: 0, column: 0, columnCount: 1)
-        let second = geometry.rect(interval: interval(5, 11, 12), dayIndex: 0, column: 0, columnCount: 1)
-
-        XCTAssertLessThanOrEqual(first.maxY, second.minY, "adjacent blocks overlap")
-        XCTAssertGreaterThan(second.minY - first.maxY, 0, "adjacent blocks share an edge")
-    }
-
-    func testShortBlocksDoNotSpillOverTheNextOne() {
-        // The old 14pt minimum height made a 15-minute block taller than its
-        // slot, so it covered whatever came next.
-        let tight = CalendarGeometry(days: [date(5, 0)], dayWidth: 100, hourHeight: 30, calendar: calendar)
-        let first = tight.rect(
-            interval: DateInterval(start: date(5, 9), duration: 900),
-            dayIndex: 0, column: 0, columnCount: 1
-        )
-        let second = tight.rect(
-            interval: DateInterval(start: date(5, 9, 15), duration: 900),
-            dayIndex: 0, column: 0, columnCount: 1
-        )
-        XCTAssertLessThanOrEqual(first.maxY, second.minY)
-    }
 
     func testBackToBackBlocksSitInTheSameColumn() {
         let positioned = CalendarLayout.position(
@@ -361,52 +261,6 @@ final class CalendarTests: XCTestCase {
         XCTAssertEqual(byTitle["D"]?.span, 2, "nothing overlaps D to its right")
     }
 
-    func testSpanWidensTheRect() {
-        let narrow = geometry.rect(interval: interval(5, 9, 10), dayIndex: 0, column: 0, columnCount: 2, span: 1)
-        let wide = geometry.rect(interval: interval(5, 9, 10), dayIndex: 0, column: 0, columnCount: 2, span: 2)
-        XCTAssertGreaterThan(wide.width, narrow.width)
-        XCTAssertEqual(wide.minX, narrow.minX)
-    }
-
     // MARK: - Which drag a press starts
 
-    func testGrabbingTheMiddleMovesTheBlock() {
-        XCTAssertEqual(CalendarView.mode(for: 30, height: 60), .move)
-    }
-
-    func testGrabbingAnEdgeResizes() {
-        // Zone is height/3 capped at 12: a 60pt block gets 12pt at each end.
-        XCTAssertEqual(CalendarView.mode(for: 2, height: 60), .resizeStart)
-        XCTAssertEqual(CalendarView.mode(for: 58, height: 60), .resizeEnd)
-    }
-
-    func testATallBlockDoesNotGiveAThirdOfItselfToResizing() {
-        // 300pt tall: the zone is capped, so most of it still moves.
-        XCTAssertEqual(CalendarView.resizeZone(forHeight: 300), 12)
-        XCTAssertEqual(CalendarView.mode(for: 40, height: 300), .move)
-    }
-
-    func testAShortBlockIsAllMoveRatherThanAllEdge() {
-        // Below the threshold two edge zones would meet and leave nothing to
-        // drag the block by, so it just moves; Duration resizes it instead.
-        XCTAssertEqual(CalendarView.resizeZone(forHeight: 9), 0)
-        XCTAssertEqual(CalendarView.mode(for: 0, height: 9), .move)
-        XCTAssertEqual(CalendarView.mode(for: 8, height: 9), .move)
-    }
-
-    func testAtThresholdBothEdgesAndAMiddleExist() {
-        let height = CalendarView.minimumResizableHeight
-        XCTAssertEqual(CalendarView.mode(for: 1, height: height), .resizeStart)
-        XCTAssertEqual(CalendarView.mode(for: height / 2, height: height), .move)
-        XCTAssertEqual(CalendarView.mode(for: height - 1, height: height), .resizeEnd)
-    }
-
-    func testTheZoneNeverSwallowsTheWholeBlock() {
-        // Otherwise a block could become impossible to move at all.
-        for height in stride(from: 3.0, through: 400.0, by: 1.0) {
-            let zone = CalendarView.resizeZone(forHeight: height)
-            guard zone > 0 else { continue }
-            XCTAssertLessThan(zone * 2, height, "no middle left at \(height)pt")
-        }
-    }
 }

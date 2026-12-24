@@ -2,29 +2,29 @@ import AppKit
 import Foundation
 import Observation
 
-/// Whether the window is drawn by the page in `WebUI/` rather than by SwiftUI.
+/// How the window is laid out: the list, the calendar, or both.
 ///
-/// Read once, at launch. The two interfaces want different windows — one has
-/// a toolbar and sizes itself per layout, the other has neither — and a window
-/// rebuilt halfway between them is not something worth getting right for a
-/// switch that only exists while one interface replaces the other.
-enum WebInterface {
-    static let isOn: Bool = {
-        if let asked = ProcessInfo.processInfo.environment["CADENCE_WEB_UI"] {
-            return asked == "1"
-        }
-        return UserDefaults.standard.bool(forKey: "webInterface")
-    }()
+/// It is the page's to draw and the View menu's to change, so it lives in
+/// preferences where both can reach it.
+enum WorkspaceMode: String, CaseIterable, Identifiable, Hashable {
+    case list, calendar, split
 
-    /// The page's own layout state. Kept apart from the SwiftUI interface's
-    /// keys so trying one does not rearrange the other.
-    ///
-    /// **No dots in these.** Two of them are read through `@AppStorage` in the
-    /// `App`, which watches its key with KVO — and to KVO a dot makes it a key
-    /// *path*. It then cannot tell its own key from any other, treats every
-    /// write to defaults as a change, and re-evaluates the scenes; the menu
-    /// bar item's own write-back answers each of those with another write, and
-    /// the app sits at 85% CPU with none of our code on the stack.
+    var id: String { rawValue }
+}
+
+/// Where the window's arrangement is kept.
+///
+/// **No dots in these.** Two of them are read through `@AppStorage` in the
+/// `App`, which watches its key with KVO — and to KVO a dot makes it a key
+/// *path*. It then cannot tell its own key from any other, treats every
+/// write to defaults as a change, and re-evaluates the scenes; the menu
+/// bar item's own write-back answers each of those with another write, and
+/// the app sits at 85% CPU with none of our code on the stack.
+///
+/// The names say "webInterface" because for one version there were two
+/// interfaces and each kept its own. They are left as they are: a key is
+/// where somebody's window is remembered, and renaming it forgets it.
+enum WebInterface {
     enum Key {
         static let layout = "webInterfaceLayout"
         static let showsSidebar = "webInterfaceShowsSidebar"
@@ -33,6 +33,8 @@ enum WebInterface {
 }
 
 extension Notification.Name {
+    /// ⌘N, from the menu bar: put the caret in the list's "new task" field.
+    static let focusComposer = Notification.Name("dev.xiaochen.Cadence.focusComposer")
     /// A menu command the page answers in its own way. The object is the
     /// command's name: the menu bar says what was asked for, and the page —
     /// which knows what is selected, focused and open — decides what that is.
