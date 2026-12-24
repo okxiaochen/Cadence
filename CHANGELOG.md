@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.15.0 — 2026-12-24
+
 - **The window has been rebuilt from the inside.** The sidebar, the list, the
   calendar and a task's details are drawn afresh, and the four things that
   were awkward are the four that changed most:
