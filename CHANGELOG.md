@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.15.1 — 2026-12-24
+
 - **Adding Cadence to an iPad's Home Screen no longer asks for a second
   code.** To iOS the icon is a separate browser, so it used to open on the
   page asking for six digits from a Mac that might be in another room. Now an
