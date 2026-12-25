@@ -13,6 +13,10 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **The top of the page is no longer blurred when Cadence is opened from an
+  iPad's Home Screen.** iPadOS was fading the header into its status bar, so
+  the list's name and the layout buttons were hard to read and to press.
+
 ## 0.15.1 — 2026-12-24
 
 - **Adding Cadence to an iPad's Home Screen no longer asks for a second

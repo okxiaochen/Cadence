@@ -1210,6 +1210,24 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 /* ---- Menus, drag chip, toast --------------------------------------------- */
 
 #layer { position: fixed; inset: 0; pointer-events: none; z-index: 100; }
+/* Empty, it is still what is found first at the top of the page. See below. */
+#layer:empty { display: none; }
+
+/* Opened from a Home Screen icon, iPadOS blurs the top of the page into its
+   status bar, and the header's buttons were under the blur. WebKit leaves the
+   blur off, and carries this colour up behind the status bar instead, when
+   what is at the top edge is fixed, as wide as the page, opaque, more than
+   10px tall and not as tall as the page. So this is that, in the 12px the
+   header leaves empty above its buttons. */
+#top-edge { display: none; }
+.standalone #top-edge {
+  display: block;
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 12px;
+  background: var(--bg);
+  z-index: 90;
+}
 #layer > * { pointer-events: auto; }
 
 .menu {

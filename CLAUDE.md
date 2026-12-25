@@ -551,6 +551,19 @@ same code is handed back until it is used, so a reload does not kill the one
 an icon was just made with. The manifest itself is given to anybody: the code
 goes in only for a caller who already has it.
 
+**`#top-edge` keeps iPadOS from blurring the header.** From a Home Screen icon
+the system fades the page's top into the status bar, some 45pt down, over the
+header's buttons. No meta tag or CSS property turns it off. WebKit does, when a
+hit test at the middle of the top edge (4px down) finds something `fixed` or
+`sticky`, about as wide as the viewport, over 10px tall and opaque
+(`LocalFrameView::fixedContainerEdges`, `_shouldHideTopScrollPocket`); that
+colour is then carried up behind the status bar. **Not as tall as the page**:
+26.0 rejects that, so making `#app` fixed is not the shortcut it looks like.
+Nor may an empty `#layer` lie over it. On an iPad the edge is not sampled again
+once the page has been touched, so the strip is there from the first paint, and
+by the same reading a switch to dark leaves the old colour until the next
+launch. No simulator here: the check asserts the conditions, not the result.
+
 `scripts/web-test.sh devices` checks all of this from this Mac, as a second
 browser that reaches it by one of its own addresses. It opens the scratch
 copy to the network while it runs and puts the setting back.
@@ -664,6 +677,10 @@ and **not** whether Safari on an iPad lets the page have it.
   for a quarter of a second. `C.askedSelection` holds the page's until the
   app's matches. The app keeps a *set*: the order rows were picked in is only
   ever known to the page.
+- **With the display asleep, every click in the checks times out.** WebKit has
+  no active screen to place the pointer on, even headless; a bare page fails
+  the same way, "`<html>` intercepts pointer events". At 30 s a check it looks
+  like a hang. `caffeinate -d -u -t 300 &` first.
 - **The checks depend on the day the scratch tasks were made**, not on the
   weekday: `D` and `at()` in `web-test.mjs` place everything relative to
   today, and the run refuses to start on yesterday's tasks rather than fail

@@ -41,6 +41,12 @@ if (C.remote) {
   } catch (_) { /* private browsing, or nothing kept yet */ }
 }
 
+// Opened from a Home Screen icon rather than in a browser's tab. Said on the
+// root before anything is drawn: the status bar's edge is decided early, and
+// not looked at again once the page has been touched (`#top-edge`, app.css).
+C.standalone = !C.inApp && (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches);
+document.documentElement.classList.toggle('standalone', C.standalone);
+
 // "Add to Home Screen" on iOS makes what is, to cookies, a different browser:
 // the icon would open on the page that asks for a code. So this device — which
 // is already in — asks the Mac for a code it may hand on once, and offers it
@@ -50,8 +56,7 @@ C.offerHomeScreen = async function () {
   // An icon opens on the address it was made with, code and all, every time;
   // once it is in, that lands here with the spent code still showing.
   if (location.hash) history.replaceState(null, '', location.pathname);
-  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-  if (!C.remote || standalone || document.querySelector('link[rel="manifest"]')) return;
+  if (!C.remote || C.standalone || document.querySelector('link[rel="manifest"]')) return;
   try {
     const { code } = await (await fetch('/api/handoff', { method: 'POST' })).json();
     if (!code) return;

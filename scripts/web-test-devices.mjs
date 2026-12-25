@@ -178,6 +178,30 @@ try {
     expect(added.name, 'iPad · Home Screen', 'what the Mac calls it');
     ok(!(await opened.evaluate(() => document.querySelector('link[rel="manifest"]'))), 'an icon offered to make another icon');
 
+    // iPadOS blurs the top of the page into its status bar, header and all,
+    // unless what it finds there passes WebKit's test for a fixed bar. This is
+    // that test's conditions; only an iPad can say what it then does.
+    const edge = () => {
+      const at = document.elementsFromPoint(innerWidth / 2, 4)[0];
+      const box = at.getBoundingClientRect(), style = getComputedStyle(at);
+      const buttons = [...document.querySelectorAll('.pane-head button, .sb-head button')].filter((b) => b.offsetWidth);
+      return {
+        id: at.id, position: style.position, wide: box.width / innerWidth, height: box.height, colour: style.backgroundColor,
+        covered: buttons.filter((b) => { const r = b.getBoundingClientRect(); return r.width && r.top < box.bottom && r.bottom > box.top; }).length,
+        buttons: buttons.length,
+      };
+    };
+    const top = await opened.evaluate(edge);
+    expect(top.id, 'top-edge', 'what is at the top of the page');
+    expect(top.position, 'fixed', 'how it is placed');
+    ok(top.wide >= 0.9, `it is ${top.wide} of the width`);
+    ok(top.height > 10 && top.height < 100, `it is ${top.height} tall`);
+    ok(/^rgb\(/.test(top.colour), `its colour is ${top.colour}`);
+    ok(top.buttons > 2, 'no header buttons were found');
+    expect(top.covered, 0, 'header buttons under it');
+    // A tab has bars of its own and needs none of this.
+    ok((await page.evaluate(edge)).id !== 'top-edge', 'the strip is there in a browser tab too');
+
     // Every later launch opens the same address, with the cookie it now has.
     await opened.goto(away + manifest.start_url);
     await opened.waitForSelector('.row[data-id]', { timeout: 6000 });
