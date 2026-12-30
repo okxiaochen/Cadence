@@ -26,12 +26,27 @@ enum ISO {
         return formatter
     }()
 
+    /// A moment with no zone on it, which is this Mac's own time: what a person
+    /// writes, and what `cadence --help` says it takes. Parsed strictly and
+    /// without the user's locale, whose calendar may not be this one.
+    private static let local: [DateFormatter] = [
+        "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss",
+    ].map { format in
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = format
+        return formatter
+    }
+
     static func string(_ date: Date) -> String { formatter.string(from: date) }
 
-    /// Accepts full ISO-8601, fractional seconds, or a bare `yyyy-MM-dd`.
+    /// Accepts full ISO-8601, fractional seconds, a date and time with no zone
+    /// (this Mac's), or a bare `yyyy-MM-dd`.
     static func date(_ text: String) -> Date? {
         formatter.date(from: text)
             ?? withFractional.date(from: text)
+            ?? local.lazy.compactMap { $0.date(from: text) }.first
             ?? dateOnly.date(from: text)
     }
 }

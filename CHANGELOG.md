@@ -13,6 +13,10 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **The `cadence` command reads a plain date and time**, such as
+  `--at 2026-12-19T14:30`, as this Mac's own time. Its help always offered
+  that form, and the command refused it unless a time zone was added.
+
 ## 0.15.2 — 2026-12-24
 
 - **The top of the page is no longer blurred when Cadence is opened from an

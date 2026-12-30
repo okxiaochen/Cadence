@@ -317,6 +317,22 @@ final class CLITests: XCTestCase {
                        "the date is the block's start")
     }
 
+    /// The help offers `2026-12-19T14:30`, and an agent believes the help. It
+    /// was refused until 0.15.3: only a time with a zone on it was read.
+    func testATimeWithNoZoneIsThisMacsTime() throws {
+        let expected = try XCTUnwrap(Calendar.current.date(from: DateComponents(
+            year: 2026, month: 6, day: 15, hour: 14, minute: 30)))
+        for text in ["2026-06-15T14:30", "2026-06-15T14:30:00", "2026-06-15 14:30"] {
+            let added = run("task", "add", "Write it", "--at", text, "--json")
+            XCTAssertEqual(added.code, 0, "\(text): \(added.err)")
+            let task = try XCTUnwrap(added.json()["task"] as? [String: Any])
+            let block = try XCTUnwrap(task["block"] as? [String: Any], "\(text) is a time, so it makes a block")
+            let start = try XCTUnwrap(block["startAt"] as? String)
+            XCTAssertEqual(ISO8601DateFormatter().date(from: start), expected, text)
+        }
+        XCTAssertNotEqual(run("task", "add", "Write it", "--at", "2026-06-15T25:30", "--json").code, 0)
+    }
+
     /// A scheduled task's estimate is its block's length — in both directions.
     func testTheEstimateAndTheBlockAreOneNumber() throws {
         let task = id(of: run("task", "add", "Write it", "--json"))
