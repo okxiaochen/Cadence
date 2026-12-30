@@ -3,6 +3,21 @@
 A native macOS task manager with drag-and-drop time blocking, a menu bar
 agenda, and two-way Apple Reminders sync.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-dark.png">
+  <img alt="The Cadence window: projects and tags on the left, today's tasks in the middle, the week's calendar on the right" src="docs/images/window-light.png">
+</picture>
+
+**Drag a task onto the calendar to give it a time.** The block shows where it
+will land, and when, before you let go.
+
+<img alt="A task being dragged from the list onto Thursday, marked 12:00 – 12:45 PM" src="docs/images/drag.png">
+
+**The same window on an iPad**, with a task open. It is served by your Mac;
+nothing is stored anywhere else.
+
+<img alt="Cadence on an iPad: the list, and one task's details open beside it" src="docs/images/ipad.png">
+
 ## Install
 
 Download `Cadence-macOS.zip` from [Releases](../../releases), unzip, and drag
@@ -40,6 +55,8 @@ xcodebuild -project Cadence.xcodeproj -scheme Cadence -destination 'platform=mac
 `Cadence.xcodeproj` is generated — edit `project.yml`, never the project file.
 New source files are picked up automatically by path, so `xcodegen generate`
 is only needed when adding files or changing settings.
+
+`scripts/screenshots.sh` retakes the pictures above, from made-up tasks.
 
 Data lives at `~/Library/Application Support/Cadence/cadence.sqlite`, outside
 the bundle, so replacing the app never touches it. The migrator never erases on

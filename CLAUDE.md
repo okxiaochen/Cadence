@@ -765,5 +765,10 @@ reached that way: System Events lists none for a copy running in the
 background. Settings opens on the tab it was left on (`settingsTab` in
 defaults), which is also how a script gets a picture of one particular panel.
 
+**The README's pictures come from `scripts/screenshots.sh`**, never from the
+installed app: made-up tasks, a bundle id of their own, a solid background so
+no blur of the desktop gets published. Retake them after a change to how the
+window looks, on a Retina display that is awake.
+
 `LiveCLITests` run against the real `claude` CLI and spend the user's tokens —
 opt in with `TEST_RUNNER_CADENCE_LIVE_CLI=1` and only when it earns it.
