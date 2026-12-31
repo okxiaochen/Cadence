@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.19.1 — 2026-12-31
+
 - **Reminders can be put right when macOS stops letting Cadence in.** Syncing
   would stay switched on and quietly do nothing, and Sync Now only said that it
   needed access. Now it asks for it, and Settings › Calendars says when the list
