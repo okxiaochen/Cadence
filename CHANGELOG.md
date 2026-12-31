@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.16.1 — 2026-12-30
+
 - **Add a phone or an iPad to your server from Settings › Devices.** With your
   tasks on a server, that panel now shows the server's address, its code and the
   devices on it. It went on offering this Mac's own address, which only works
