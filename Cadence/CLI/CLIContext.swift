@@ -12,9 +12,16 @@ final class CLIContext {
     let calendar: Calendar
     private let databasePath: String?
     private var opened: AppDatabase?
+    /// Time taken by something that is not a task, within a range. Nil where
+    /// there is no telling: a command may not read Apple's calendars. Set on
+    /// a server, for what a Mac has told it (`SharedCalendar`).
+    var meetings: ((DateInterval) -> [DateInterval])?
 
-    init(now: Date, databasePath: String?, calendar: Calendar = .current) {
+    /// `database` is one that is open already, for something that runs many
+    /// commands and is not going to open it each time.
+    init(now: Date, databasePath: String?, database: AppDatabase? = nil, calendar: Calendar = .current) {
         self.now = now
+        opened = database
         self.databasePath = databasePath
         self.calendar = calendar
     }

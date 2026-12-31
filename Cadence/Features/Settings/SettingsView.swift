@@ -809,6 +809,7 @@ private struct ServerDevices: View {
     @State private var offer: (pairing: WebSharing.Pairing, link: String, open: String)?
     @State private var problem: String?
     @State private var isAsking = false
+    @State private var copied = false
 
     var body: some View {
         Section("Devices") {
@@ -860,6 +861,48 @@ private struct ServerDevices: View {
                 await refresh()
                 try? await Task.sleep(for: .seconds(offer == nil ? 10 : 2))
             }
+        }
+        if let listing, let place = listing.mcp { agents(listing.agents ?? [], at: place) }
+    }
+
+    /// Claude and the like, which come from their own maker's machines and so
+    /// need an address rather than a code.
+    @ViewBuilder
+    private func agents(_ agents: [WebSharing.Listing.Entry], at place: String) -> some View {
+        Section("AI, over MCP") {
+            LabeledContent("Server URL") {
+                HStack(spacing: Metrics.regular) {
+                    Text(place)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                    Button(copied ? "Copied" : "Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(place, forType: .string)
+                        copied = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(2))
+                            copied = false
+                        }
+                    }
+                    .controlSize(.small)
+                }
+            }
+            ForEach(agents) { agent in
+                LabeledContent {
+                    Button("Remove") { ask { try await sync.removeDevice(agent.id) } }
+                        .controlSize(.small)
+                } label: {
+                    Text(agent.name)
+                    Text("Allowed \(agent.added.formatted(date: .abbreviated, time: .omitted)) · "
+                         + "last here \(agent.lastSeen.formatted(.relative(presentation: .named)))")
+                }
+            }
+            Text("Give this to Claude, or another AI that takes remote MCP servers, as a custom connector. It sends you to a "
+                 + "page that asks whether to allow it; press Allow on a device that is in the list above. It can then "
+                 + "read, add and change tasks, and see when you are busy but not with what. It cannot delete a task "
+                 + "for good. What it reads goes to whoever makes it.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 

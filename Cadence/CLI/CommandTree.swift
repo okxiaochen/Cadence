@@ -38,6 +38,7 @@ enum CommandTree {
                 ViewCommands.report,
                 SyncCommand.spec,
                 ConfigCommands.spec,
+                MCP.spec,
                 schema
             ]
         )

@@ -67,6 +67,10 @@
   // on this page: only the part after the `#` changed, and nothing reloads
   // for that by itself.
   addEventListener('hashchange', () => location.reload());
+  // Sent here from the page that asks about an AI, to come back to it. Only
+  // there: an address somebody else wrote does not choose where this goes.
+  const wanted = new URLSearchParams(location.search).get('next') || '';
+  const next = wanted.startsWith('/oauth/authorize?') ? wanted : '/';
   const lead = document.getElementById('lead');
   const digits = document.getElementById('digits');
   const go = document.getElementById('go');
@@ -77,7 +81,8 @@
     go.textContent = 'Use Cadence on this ' + device;
   } else {
     lead.textContent = document.documentElement.dataset.home === 'server'
-      ? 'On the server, run “cadence device add” and type the six digits it prints.'
+      ? 'On your Mac, open Cadence › Settings › Devices, choose Add a Device, and type the six digits it shows. '
+        + 'Or run “cadence device add” on the server.'
       : 'On the Mac, open Cadence › Settings › Devices, choose Add a Device, and type the six digits it shows.';
     digits.hidden = false;
     go.textContent = 'Add this ' + device;
@@ -97,7 +102,7 @@
         body: JSON.stringify({ code, name: device + ' · ' + (standalone ? 'Home Screen' : browser) }),
       });
       const reply = await response.json();
-      if (reply.ok) return location.replace('/');
+      if (reply.ok) return location.replace(next);
       // A link is good once. After that the digits are the way in — at
       // once for an icon, whose code nobody chose to present.
       if (carried && standalone) return void location.replace('/pair?typed');

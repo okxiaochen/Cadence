@@ -207,7 +207,8 @@ finds it far faster than reading the code.
   assumed hour unchanged for an empty day rather than an hour before it.
 - `CLI/` — the `cadence` command. See below.
 
-**There is no AI in the app.** Chat, the persona system, the memory store and
+**There is no AI in the app** (one may be let into a server: "Letting an AI
+in"). Chat, the persona system, the memory store and
 its Knowledge workspace, the three unattended runs, the MCP server and the
 proposal review it fed all went in 0.14.0 — about 10,000 lines. Not because
 they worked badly: because a user who wants AI already has one they trust, and
@@ -797,6 +798,7 @@ scripts/server-dev.sh            # the shipping image, on made-up tasks, :8792
 scripts/server-dev.sh test       # every page check, against it
 scripts/sync-test.py             # the scratch app and that server, connection cut
 scripts/public-test.py           # what a stranger on the internet gets, from the Fly image
+scripts/mcp-test.sh              # an AI let in, by the real clients and a real browser
 ```
 
 Traps:
@@ -829,6 +831,37 @@ beside the database and not in it, dropped with the device that sent it, and
 that is the server: the panel asks it for its list and its codes
 (`/api/devices`, for a device that is already in). In 0.16.0 it went on offering
 the Mac's own address, and the user met it before we did.
+
+### Letting an AI in
+
+`/mcp`, for Claude on a phone (`MCP`, `AgentAccess`). Only on a server with an
+`--address`: OAuth sends people between addresses, so it needs one, and HTTPS.
+This is not the MCP server that went in 0.14.0 coming back. That was a second
+description of the app; this is a list of which commands are tools.
+
+- **A tool is a `CommandSpec`.** Its schema is made from the `ArgSpec`s and
+  calling it runs the command. A new argument is there by itself; a new command
+  has to be put in `MCP.tools`, and nothing that deletes for good may be. What
+  the help says to a shell is reworded by `spoken`, and `testMCPOffersNoWay…`
+  fails if a `--flag` or a tool that is not offered gets through.
+- **An AI is not a device.** Two lists, two kinds of secret, and neither opens
+  what the other does. `Contents.agents` is optional because a `devices.json`
+  that does not decode reads as empty, which puts every device out.
+- Pressing Allow means something only because the page's own request carries a
+  device's cookie. That cookie is `SameSite=Strict`, so arriving from claude.ai
+  brings none; the page has to ask again by itself (`/oauth/question`).
+- A client's id *is* what it registered with, so there is no list of clients for
+  a stranger to fill. The name in it is only a claim. Where the answer goes is
+  not, and is what the page shows and warns about.
+- A refresh token that has been exchanged works for a day more. Claude asks
+  twice at once now and then, and ending one means connecting it all over again.
+- Two protocols on one address: `initialize` up to 2025-11-25, and 2026-07-28,
+  which has no beginning and repeats itself in headers. Claude uses both.
+- Times go out in the user's zone and every answer says what time it is. Given
+  UTC, a model does the sum, and sometimes gets it wrong.
+
+`scripts/mcp-test.sh` is the protocol's own clients, a real browser and HTTPS;
+`scripts/public-test.py` is everybody who should not get in.
 
 ## Checking how it looks
 

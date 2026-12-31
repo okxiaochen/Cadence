@@ -306,7 +306,10 @@ final class WebServer {
             link.buffer = Data()
             guard link.skipped >= request.length else { return true }
             link.asked = true
-            Self.send(on: link, "401 Unauthorized", "application/json", Data(Self.notAdded.utf8))
+            Self.send(
+                on: link, "401 Unauthorized", "application/json", Data(Self.notAdded.utf8),
+                headers: request.path == "/mcp" ? [sharing.agents?.challenge].compactMap { $0 } : []
+            )
             return true
         }
         guard link.buffer.count >= request.length else { return true }
@@ -327,6 +330,7 @@ final class WebServer {
 
     private func isKnown(_ request: Request, on link: Link) -> Bool {
         isLocal(request, on: link)
+            || (request.path == "/mcp" && sharing.agents?.agent(authorization: request.headers["authorization"]) != nil)
             || request.cookie(WebSharing.cookieName).flatMap { sharing.device(holding: $0) } != nil
     }
 
@@ -424,6 +428,10 @@ final class WebServer {
             return send("200 OK", "application/manifest+json", data)
         }
 
+        if let agents = sharing.agents, answer(request, about: agents, send: { send($0, $1, $2, headers: $3, allowsInlineScript: $4) }) {
+            return
+        }
+
         var cookie: [String] = []
         var device: WebSharing.Device?
         if !isLocal {
@@ -487,7 +495,9 @@ final class WebServer {
                     return json("{\"ok\":true}")
                 case ("POST", "/api/devices/remove"):
                     let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any]
-                    if let gone = sharing.devices.first(where: { $0.id == body?["id"] as? String }) { sharing.remove(gone) }
+                    let id = body?["id"] as? String ?? ""
+                    if let gone = sharing.devices.first(where: { $0.id == id }) { sharing.remove(gone) }
+                    sharing.agents?.remove(id)
                     return json("{\"ok\":true}")
                 default:
                     break
@@ -577,6 +587,114 @@ final class WebServer {
             #endif
             send("404 Not Found", "text/plain", Data("Not found".utf8))
         }
+    }
+
+    // MARK: - An AI
+
+    /// The way in for an AI, and what is there when it is in. False if the
+    /// request is about something else.
+    private func answer(
+        _ request: Request, about agents: AgentAccess,
+        send: (_ status: String, _ type: String, _ body: Data, _ headers: [String], _ allowsInlineScript: Bool) -> Void
+    ) -> Bool {
+        func json(_ object: [String: Any], status: String = "200 OK", headers: [String] = []) {
+            let data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes])
+            send(status, "application/json", data ?? Data("{}".utf8), headers, false)
+        }
+        /// As a program expects to be told, which is what these are asked by.
+        func oauth(_ work: () throws -> [String: Any], status: String = "200 OK") {
+            do {
+                json(try work(), status: status)
+            } catch let refusal as AgentAccess.Refusal {
+                json(["error": refusal.code, "error_description": refusal.why], status: "400 Bad Request")
+            } catch {
+                json(["error": "server_error", "error_description": error.localizedDescription], status: "500 Internal Server Error")
+            }
+        }
+        /// As a page does.
+        func page(_ work: () throws -> Any) {
+            // The person has to be at a device that is in. That is the whole
+            // of what makes pressing Allow mean something.
+            guard request.cookie(WebSharing.cookieName).flatMap({ sharing.device(holding: $0) }) != nil else {
+                return json(["ok": false, "error": "This device has not been added."], status: "401 Unauthorized")
+            }
+            do {
+                json(["ok": true, "result": try work()])
+            } catch {
+                json(["ok": false, "error": error.localizedDescription])
+            }
+        }
+        func asked(_ data: Data) throws -> AgentAccess.Request {
+            do { return try JSONDecoder().decode(AgentAccess.Request.self, from: data) } catch {
+                throw AgentAccess.Refusal(code: "invalid_request", why: "There is something missing from what it asked.")
+            }
+        }
+
+        switch (request.method, request.path) {
+        case ("GET", let path) where path.hasPrefix("/.well-known/"):
+            guard let description = agents.description(at: path) else {
+                send("404 Not Found", "text/plain", Data("Not found".utf8), [], false)
+                break
+            }
+            json(description)
+
+        case ("POST", "/oauth/register"):
+            oauth({ try agents.register(request.body) }, status: "201 Created")
+
+        case ("GET", "/oauth/authorize"):
+            guard let file = WebAssets.file(at: "authorize.html") else {
+                send("404 Not Found", "text/plain", Data("Not found".utf8), [], false)
+                break
+            }
+            send("200 OK", file.type, file.data, [], true)
+
+        case ("POST", "/oauth/question"):
+            page {
+                let question = try agents.question(try asked(request.body))
+                return ["name": question.name, "place": question.place, "isKnown": question.isKnown] as [String: Any]
+            }
+
+        case ("POST", "/oauth/answer"):
+            page {
+                let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any]
+                let inner = try JSONSerialization.data(withJSONObject: body?["request"] as? [String: Any] ?? [:])
+                return ["to": try agents.answer(try asked(inner), allowed: body?["allowed"] as? Bool ?? false)]
+            }
+
+        case ("POST", "/oauth/token"):
+            oauth {
+                guard let form = AgentAccess.form(request.body) else {
+                    throw AgentAccess.Refusal(code: "invalid_request", why: "That was not a form.")
+                }
+                return try agents.token(form)
+            }
+
+        case (_, "/mcp"):
+            guard let agent = agents.agent(authorization: request.headers["authorization"]) else {
+                json(["error": "invalid_token"], status: "401 Unauthorized", headers: [agents.challenge])
+                break
+            }
+            guard request.method == "POST" else {
+                send("405 Method Not Allowed", "text/plain", Data(), ["Allow: POST"], false)
+                break
+            }
+            agents.saw(agent)
+            #if canImport(AppKit)
+            send("404 Not Found", "text/plain", Data(), [], false)
+            #else
+            let answer = MCP.answer(request.body, header: { request.headers[$0] }) {
+                let context = CLIContext(now: Date(), databasePath: nil, database: sharing.database)
+                context.meetings = SharedCalendar.shared.asMeetings
+                return context
+            }
+            let status = [200: "200 OK", 202: "202 Accepted", 400: "400 Bad Request", 404: "404 Not Found"][answer.status]
+            send(status ?? "200 OK", "application/json", Data((answer.body?.compact() ?? "").utf8), [], false)
+            #endif
+
+        default:
+            return false
+        }
+        return true
     }
 
     /// Keeps a caller until there is something to say, or 25 seconds.

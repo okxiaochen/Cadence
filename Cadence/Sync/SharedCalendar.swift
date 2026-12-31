@@ -50,6 +50,16 @@ final class SharedCalendar {
         combine()
     }
 
+    /// When somebody is busy, and nothing about with what: for a command, and
+    /// for an AI using one. Nil if no Mac has said, which is not the same as
+    /// there being no meetings.
+    var asMeetings: ((DateInterval) -> [DateInterval])? {
+        guard !sent.isEmpty else { return nil }
+        let taken = FreeBusy.merge(events.filter { !$0.isAllDay && $0.end > $0.start }
+            .map { DateInterval(start: $0.start, end: $0.end) })
+        return { range in taken.filter { $0.start < range.end && $0.end > range.start } }
+    }
+
     /// Everything this Mac has to say, in place of what it said before.
     /// Nothing at all is how it takes it back.
     func take(_ events: [SharedEvent], from device: String) {

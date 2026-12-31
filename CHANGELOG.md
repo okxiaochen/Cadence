@@ -13,6 +13,16 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Your tasks in Claude, on your phone and on the web.** With your tasks on a
+  server that is on the internet, Settings › Devices shows an address to give
+  Claude, or another AI, as a custom connector. It asks once, on a device you
+  have added, whether to allow it — there is no password. It can then read, add,
+  schedule and finish tasks and find free time, with your Mac off.
+- It sees when you are busy and not what your meetings are, and it cannot delete
+  a task for good. Remove it from the same list and it is out at once. Update
+  your server as well as your Mac.
+- `cadence mcp` offers the same to an AI app on your Mac, without a server.
+
 ## 0.16.3 — 2026-12-30
 
 - **The `cadence` command installs with a click on any Mac.** Settings ›

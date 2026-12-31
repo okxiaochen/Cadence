@@ -56,7 +56,8 @@ enum ViewCommands {
                     ? sections.filter { $0.kind != .overdue }
                     : sections
                 let total = visible.reduce(0) { $0 + $1.items.count }
-                guard total > 0 else { return Render.nothing("items") }
+                let meetings = context.meetings?(DateInterval(start: start, end: end)) ?? []
+                guard total > 0 || !meetings.isEmpty else { return Render.nothing("items") }
 
                 var lines: [String] = []
                 for section in visible {
@@ -64,7 +65,22 @@ enum ViewCommands {
                     lines.append("\(section.title)  (\(section.items.count))")
                     lines.append(contentsOf: section.items.map { "  " + item($0, context) })
                 }
+                if !meetings.isEmpty {
+                    if !lines.isEmpty { lines.append("") }
+                    lines.append("Busy with something else  (\(meetings.count))")
+                    lines.append(contentsOf: meetings.map {
+                        "  " + Render.dayStamp($0.start, now: context.now, calendar: context.calendar) + "  "
+                            + Render.clock($0.start, context.calendar) + "–" + Render.clock($0.end, context.calendar)
+                    })
+                }
 
+                // Said only where it is known, so that a Mac's silence is not
+                // read as a day without meetings.
+                let busy: [(String, JSONValue)] = context.meetings == nil ? [] : [
+                    ("busy", .array(meetings.map {
+                        .object([("startAt", .string(ISO.string($0.start))), ("endAt", .string(ISO.string($0.end)))])
+                    }))
+                ]
                 return CLIResult(
                     json: .object([
                         ("count", .int(total)),
@@ -76,7 +92,7 @@ enum ViewCommands {
                                 ("items", .array(section.items.map { itemJSON($0, context) }))
                             ])
                         }))
-                    ]),
+                    ] + busy),
                     text: lines.joined(separator: "\n")
                 )
             }
@@ -138,11 +154,12 @@ enum ViewCommands {
                 --not-before and --not-after, which apply to every day \
                 searched rather than only the first.
 
-                One limit worth knowing: busy time means Cadence's own blocks \
-                and running sessions. Events in Calendar.app are not counted, \
-                because reading them needs a permission granted to an \
+                One limit worth knowing: on a Mac, busy time means Cadence's \
+                own blocks and running sessions. Events in Calendar.app are not \
+                counted, because reading them needs a permission granted to an \
                 application rather than to a command. The app's own calendar \
-                view does count them.
+                view does count them, and so does a server that a Mac has \
+                chosen to tell about its calendars.
                 """,
             arguments: [
                 .option("minutes", "duration", "How long a slot you need.", required: true),
@@ -182,7 +199,7 @@ enum ViewCommands {
             let sessions: [DateInterval] = try ProgressRepository.running(db)
                 .compactMap { $0.interval(now: context.now) }
             return blocks + sessions
-        }
+        } + (context.meetings?(range) ?? [])
 
         var constraints = SlotConstraints(durationMinutes: minutes, range: range)
         constraints.bufferMinutes = try arguments.int("buffer") ?? 0

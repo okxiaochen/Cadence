@@ -20,6 +20,7 @@ to be encrypted by something: HTTPS on Fly, SSH to your own machine, or a VPN.
 - [On a Linux machine you work on](#on-a-linux-machine-over-ssh)
 - [Anywhere Docker runs](#anywhere-docker-runs)
 - [Letting devices in](#letting-devices-in)
+- [Letting an AI in](#letting-an-ai-in)
 - [Backups](#backups)
 
 ## On Fly
@@ -103,6 +104,32 @@ docker exec cadence cadence device add --host 127.0.0.1
 | `cadence device add` | a link and six digits, good for ten minutes and one device |
 | `cadence device list` | who is in, and when each was last here |
 | `cadence device remove <id>` | out, from its next request |
+
+From a Mac that syncs with the server, Settings › Devices does the same.
+
+## Letting an AI in
+
+Claude on a phone or the web cannot run a command, but it can use a remote MCP
+server. A server on the internet is one, at `https://<address>/mcp`; Settings ›
+Devices on your Mac shows it.
+
+1. In Claude, add a custom connector and give it that address. Nothing else is
+   needed: leave the client ID and secret empty.
+2. It opens a page on your server that says who is asking and where the answer
+   goes. Press **Allow**. On a device that has not been added you are asked for a
+   code first.
+
+It can read, add, change, schedule and finish tasks, find free time and record
+time spent. It is told when you are busy and not with what, it has no way to
+delete anything for good, and its token opens `/mcp` and nothing else. It is in
+the same list as your devices, and removing it there puts it out on its next
+request. What it reads is sent to whoever makes it.
+
+A server that was not given an address (`cadence serve` without `--address`) has
+no `/mcp`. An agent on the same machine should use `cadence` itself, and an app
+there that only speaks MCP can start `cadence mcp`.
+
+## Where its clock is
 
 Dates follow you: the server takes its time zone from the Mac that syncs with
 it. A server no Mac has joined uses its own, or `TZ`.

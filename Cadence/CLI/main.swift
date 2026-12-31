@@ -87,6 +87,12 @@ do {
 
     let invocation = try Invocation(arguments, spec: command, globals: globals)
     let context = CLIContext(now: globals.now, databasePath: globals.databasePath)
+    #if !canImport(AppKit)
+    MainActor.assumeIsolated {
+        SharedCalendar.shared.open(besideDatabaseAt: context.resolvedDatabaseURL)
+        context.meetings = SharedCalendar.shared.asMeetings
+    }
+    #endif
     let result = try command.run!(invocation, context)
     Terminal.succeed(result, json: globals.json)
 } catch let error as CLIError {

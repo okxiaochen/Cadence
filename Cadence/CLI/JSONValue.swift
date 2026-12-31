@@ -46,6 +46,22 @@ indirect enum JSONValue {
         }
     }
 
+    /// On one line, for a program that sends one message a line and a reader
+    /// that is charged for the spaces.
+    func compact() -> String {
+        switch self {
+        case .array(let items): return "[" + items.map { $0.compact() }.joined(separator: ",") + "]"
+        case .object(let pairs):
+            return "{" + pairs.map { Self.quote($0.0) + ":" + $0.1.compact() }.joined(separator: ",") + "}"
+        default: return encoded()
+        }
+    }
+
+    subscript(_ key: String) -> JSONValue? {
+        guard case .object(let pairs) = self else { return nil }
+        return pairs.first { $0.0 == key }?.1
+    }
+
     /// Escapes only what JSON requires. Notably *not* `/`, which
     /// `JSONSerialization` escapes by default and which turns every
     /// `cadence://show?id=…` in the output into `cadence:\/\/show?id=…`.
@@ -67,5 +83,32 @@ indirect enum JSONValue {
             }
         }
         return out + "\""
+    }
+}
+
+/// Coming in, the order of the keys is whatever the decoder made of it.
+extension JSONValue: Decodable {
+    private struct Key: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    init(from decoder: any Decoder) throws {
+        if let object = try? decoder.container(keyedBy: Key.self) {
+            self = .object(try object.allKeys.map { ($0.stringValue, try object.decode(JSONValue.self, forKey: $0)) })
+        } else if var array = try? decoder.unkeyedContainer() {
+            var items: [JSONValue] = []
+            while !array.isAtEnd { items.append(try array.decode(JSONValue.self)) }
+            self = .array(items)
+        } else {
+            let value = try decoder.singleValueContainer()
+            if value.decodeNil() { self = .null }
+            else if let bool = try? value.decode(Bool.self) { self = .bool(bool) }
+            else if let int = try? value.decode(Int.self) { self = .int(int) }
+            else if let double = try? value.decode(Double.self) { self = .double(double) }
+            else { self = .string(try value.decode(String.self)) }
+        }
     }
 }

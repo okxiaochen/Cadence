@@ -29,6 +29,7 @@ let package = Package(
                 "Calendar/BusyEvent.swift",
                 "Calendar/ReminderMirror.swift",
                 "System/Preferences.swift",
+                "Features/Web/AgentAccess.swift",
                 "Features/Web/DeviceLedger.swift",
                 "Features/Web/LocalAddresses.swift",
                 "Features/Web/WebAssets.swift",

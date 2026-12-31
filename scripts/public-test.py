@@ -7,7 +7,7 @@
 
 Runs the `fly` image on 127.0.0.1:8793 with made-up tasks, and takes it away.
 """
-import concurrent.futures, json, socket, ssl, subprocess, sys, time, urllib.parse
+import base64, concurrent.futures, hashlib, json, socket, ssl, subprocess, sys, time, urllib.parse
 
 ROOT = __file__.rsplit("/", 2)[0]
 remote = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else None
@@ -51,6 +51,35 @@ def ask(method, path, body=None, **headers):
         return hear(s)
 
 
+def mcp(method, params=None, **headers):
+    status, seen, body = ask("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}, **headers)
+    return status, seen, json.loads(body) if body.startswith(b"{") else body
+
+
+def tool(name, arguments, **headers):
+    result = mcp("tools/call", {"name": name, "arguments": arguments}, **headers)[2]["result"]
+    return result["content"][0]["text"], result["isError"]
+
+
+CALLBACK, VERIFIER = "https://claude.ai/api/mcp/auth_callback", "v" * 50
+
+
+def introduce(callback=CALLBACK, name="Claude"):
+    status, _, body = ask("POST", "/oauth/register", {"client_name": name, "redirect_uris": [callback]})
+    return status, json.loads(body)
+
+
+def wanting(client, callback=CALLBACK):
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).rstrip(b"=").decode()
+    return {"client_id": client, "redirect_uri": callback, "response_type": "code", "state": "s", "scope": "tasks",
+            "code_challenge": challenge, "code_challenge_method": "S256", "resource": f"{ADDRESS}/mcp"}
+
+
+def token(**form):
+    status, _, body = ask("POST", "/oauth/token", urllib.parse.urlencode(form).encode(), Content_Type="application/x-www-form-urlencoded")
+    return status, json.loads(body)
+
+
 def docker(*a):
     return subprocess.run(["docker", *a], check=True, capture_output=True, text=True).stdout
 
@@ -72,6 +101,29 @@ def strangers():
     check("nor is saying it comes from this machine", ask("GET", "/api/state", X_Forwarded_For="127.0.0.1", Fly_Client_IP="127.0.0.1")[0] == 401)
     status, _, body = ask("POST", "/pair", {"code": "123456"}, Origin="https://evil.example")
     check("a page elsewhere cannot present a code", status == 403 and b"origin" in body, (status, body))
+
+    # The way in for an AI.
+    status, headers, _ = mcp("tools/list")
+    at = f"{ADDRESS}/.well-known/oauth-protected-resource/mcp"
+    check("an AI nobody has let in is told no, and where to ask", status == 401 and at in headers.get("www-authenticate", ""), (status, headers))
+    about = json.loads(ask("GET", "/.well-known/oauth-protected-resource/mcp")[2])
+    signs = json.loads(ask("GET", "/.well-known/oauth-authorization-server")[2])
+    check("which is here, under its own name", about["resource"] == f"{ADDRESS}/mcp" and about["authorization_servers"] == [signs["issuer"]] == [ADDRESS], (about, signs))
+    for made_up in ("Bearer x", "Bearer ", "Basic eDp4", "Bearer " + "A" * 43):
+        check(f"a made-up token is no use ({made_up[:12]}…)", mcp("tools/list", Authorization=made_up)[0] == 401)
+    check("nor is asking some other way", ask("GET", "/mcp")[0] == 401 and ask("DELETE", "/mcp")[0] == 401)
+    status, who = introduce()
+    check("anybody may say who they are", status == 201 and who["token_endpoint_auth_method"] == "none", (status, who))
+    check("but not to be answered without HTTPS", introduce("http://evil.example/")[0] == 400 and introduce("javascript:alert(1)")[0] == 400)
+    for path in ("/oauth/question", "/oauth/answer"):
+        status, _, body = ask("POST", path, {"request": wanting(who["client_id"]), "allowed": True, **wanting(who["client_id"])})
+        check(f"only a device that is in can allow it ({path})", status == 401 and b"code" not in body, (status, body))
+    status, headers, body = ask("GET", "/oauth/authorize?client_id=%3Cscript%3Ealert(1)%3C/script%3E")
+    check("the page that asks repeats nothing it was sent, and cannot be framed", status == 200 and b"alert(1)" not in body and headers.get("x-frame-options") == "DENY", headers)
+    for form in ({"grant_type": "refresh_token", "refresh_token": "x", "client_id": who["client_id"]},
+                 {"grant_type": "authorization_code", "code": "x", "client_id": who["client_id"], "redirect_uri": CALLBACK, "code_verifier": VERIFIER}):
+        status, body = token(**form)
+        check(f"a made-up {form['grant_type']} gets nothing", status == 400 and body["error"] == "invalid_grant", (status, body))
 
 
 if remote:
@@ -167,6 +219,47 @@ try:
     time.sleep(0.4)
     check("and are on the other devices", busy(others[0]) == ["Standup <b>x</b>"], busy(others[0]))
     check("which are not told to look for a permission", json.loads(ask("GET", "/api/state", Cookie=mine)[2])["calendar"]["access"] == "none")
+
+    # An AI, let in from a device that is.
+    client = introduce()[1]["client_id"]
+    status, _, body = ask("POST", "/oauth/answer", {"request": wanting(client), "allowed": True}, Cookie=mine, Origin="https://evil.example")
+    check("a page elsewhere cannot press Allow", status == 403 and b"code=" not in body, (status, body))
+    status, _, body = ask("POST", "/oauth/answer", {"request": wanting(client, "https://evil.example/"), "allowed": True}, Cookie=mine, Origin=ADDRESS)
+    check("nor can the answer be sent somewhere else", b"code=" not in body and json.loads(body)["ok"] is False, body)
+    asked = json.loads(ask("POST", "/oauth/question", wanting(client), Cookie=mine, Origin=ADDRESS)[2])["result"]
+    check("the page can say who asks, and where it goes", asked == {"name": "Claude", "place": "claude.ai", "isKnown": True}, asked)
+    allowed = json.loads(ask("POST", "/oauth/answer", {"request": wanting(client), "allowed": True}, Cookie=mine, Origin=ADDRESS)[2])["result"]["to"]
+    code = urllib.parse.parse_qs(urllib.parse.urlparse(allowed).query)["code"][0]
+    status, keys = token(grant_type="authorization_code", code=code, client_id=client, redirect_uri=CALLBACK, code_verifier=VERIFIER, resource=f"{ADDRESS}/mcp")
+    check("allowing it lets it in", status == 200 and keys["token_type"] == "Bearer", (status, keys))
+    ai = f"Bearer {keys['access_token']}"
+    text, wrong = tool("task_add", {"text": "From the AI ~30m", "at": "tomorrow 3pm"}, Authorization=ai)
+    check("it can add a task", not wrong and "From the AI" in text, text)
+    for _ in range(20):
+        state = ask("GET", "/api/state", Cookie=mine)[2]
+        if b"From the AI" in state: break
+        time.sleep(0.1)
+    check("which a device sees at once", b"From the AI" in state)
+    text, _ = tool("agenda", {"from": "today", "days": 3}, Authorization=ai)
+    check("it is told when somebody is busy, and not with what", len(json.loads(text)["busy"]) == 1 and "Standup" not in text, text)
+    status, _, body = mcp("tools/call", {"name": "task_rm", "arguments": {"id": ["x"]}}, Authorization=ai)
+    check("it has no way to delete for good", "error" in body, body)
+    text, wrong = tool("task_add", {"text": "Long", "notes": "n" * 300_000}, Authorization=ai)
+    check("it may write at length", not wrong or "too much" in text, text[:200])
+    status, _, body = ask("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, Authorization=ai, Origin="https://evil.example")
+    check("but not for a page elsewhere", status == 403)
+    for method, path in [("GET", "/api/state"), ("GET", "/api/devices"), ("POST", "/api/devices/add"), ("POST", "/api/sync"), ("POST", "/api/call"), ("POST", "/api/calendar"), ("POST", "/api/handoff"), ("POST", "/oauth/answer")]:
+        seen = [ask(method, path, {} if method == "POST" else None, **{how: value})[0]
+                for how, value in (("Authorization", ai), ("Cookie", f"cadence_device={keys['access_token']}"))]
+        check(f"its token opens nothing else ({path})", seen == [401, 401], seen)
+    check("and a device's cookie is no token", mcp("tools/list", Cookie=mine)[0] == 401 and mcp("tools/list", Authorization="Bearer " + mine.split("=", 1)[1])[0] == 401)
+    status, more = token(grant_type="refresh_token", refresh_token=keys["refresh_token"], client_id=client)
+    check("it stays in by itself", status == 200 and mcp("tools/list", Authorization=f"Bearer {more['access_token']}")[0] == 200, status)
+    listing = json.loads(ask("GET", "/api/devices", Cookie=mine)[2])
+    check("it is in the list, and no secret of its is", [a["name"] for a in listing["agents"]] == ["Claude"] and "hash" not in json.dumps(listing) and listing["mcp"] == f"{ADDRESS}/mcp", listing)
+    ask("POST", "/api/devices/remove", {"id": listing["agents"][0]["id"]}, Cookie=mine, Origin=ADDRESS)
+    check("removed, it is out at once", mcp("tools/list", Authorization=ai)[0] == 401)
+    check("and cannot let itself back in", token(grant_type="refresh_token", refresh_token=more["refresh_token"], client_id=client)[0] == 400)
 
     device = next(d["id"] for d in json.loads(inside("device", "list", "--json"))["devices"] if d["name"] == "Check")
     inside("device", "remove", device)

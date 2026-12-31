@@ -148,7 +148,7 @@ final class CLITests: XCTestCase {
             "cadence tag list", "cadence tag add", "cadence tag rename", "cadence tag rm",
             "cadence agenda", "cadence free", "cadence report", "cadence sync",
             "cadence config get", "cadence config set", "cadence config keys",
-            "cadence schema"
+            "cadence mcp", "cadence schema"
         ]
         #if !canImport(AppKit)
         expected.formUnion(["cadence serve", "cadence device add", "cadence device list", "cadence device remove"])
@@ -584,5 +584,120 @@ final class CLITests: XCTestCase {
         for forbidden in ["backgroundStyle", "backgroundOpacity", "appAppearance", "hourHeight"] {
             XCTAssertFalse(names.contains(forbidden))
         }
+    }
+
+    // MARK: - mcp
+
+    /// Everything a program says to `cadence mcp`, a message a line, and what
+    /// it says back.
+    private func talk(_ messages: [Any]) throws -> [[String: Any]] {
+        let process = Process()
+        process.executableURL = try XCTUnwrap(Self.binary)
+        process.arguments = ["mcp"]
+        var environment = ProcessInfo.processInfo.environment
+        environment["CADENCE_DB"] = databasePath
+        environment["CADENCE_DEFAULTS_SUITE"] = defaultsSuite
+        process.environment = environment
+        let input = Pipe(), output = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        try process.run()
+        for message in messages {
+            let line = try (message as? String).map { Data($0.utf8) } ?? JSONSerialization.data(withJSONObject: message)
+            input.fileHandleForWriting.write(line + Data("\n".utf8))
+        }
+        try input.fileHandleForWriting.close()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+        return try String(decoding: data, as: UTF8.self).split(separator: "\n").map {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
+        }
+    }
+
+    private func call(_ tool: String, _ arguments: [String: Any] = [:]) -> [String: Any] {
+        ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": tool, "arguments": arguments]]
+    }
+
+    private func outcome(_ reply: [String: Any]) -> (text: [String], isError: Bool) {
+        let result = reply["result"] as? [String: Any] ?? [:]
+        return ((result["content"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }, result["isError"] as? Bool ?? true)
+    }
+
+    func testMCPBeginsTheOldWayAndTheNew() throws {
+        let meta: [String: Any] = [
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": [String: Any]()
+        ]
+        let replies = try talk([
+            ["jsonrpc": "2.0", "id": "a", "method": "initialize", "params": ["protocolVersion": "2025-06-18", "capabilities": [String: Any]()]] as [String: Any],
+            ["jsonrpc": "2.0", "method": "notifications/initialized"],
+            ["jsonrpc": "2.0", "id": 2, "method": "server/discover", "params": ["_meta": meta]] as [String: Any],
+            ["jsonrpc": "2.0", "id": 3, "method": "resources/list"] as [String: Any],
+            "not json",
+            ["jsonrpc": "2.0", "id": 4, "method": "initialize", "params": ["protocolVersion": "1999-01-01"]] as [String: Any],
+        ])
+        XCTAssertEqual(replies.count, 5, "a notification is not answered")
+        XCTAssertEqual(replies[0]["id"] as? String, "a")
+        XCTAssertEqual((replies[0]["result"] as? [String: Any])?["protocolVersion"] as? String, "2025-06-18")
+        let found = replies[1]["result"] as? [String: Any]
+        XCTAssertEqual(found?["supportedVersions"] as? [String], ["2026-07-28"])
+        XCTAssertEqual(found?["resultType"] as? String, "complete")
+        XCTAssertEqual((replies[2]["error"] as? [String: Any])?["code"] as? Int, -32601)
+        XCTAssertEqual((replies[3]["error"] as? [String: Any])?["code"] as? Int, -32700)
+        XCTAssertEqual((replies[4]["result"] as? [String: Any])?["protocolVersion"] as? String, "2025-11-25")
+    }
+
+    func testMCPOffersNoWayToDeleteForGood() throws {
+        let reply = try talk([["jsonrpc": "2.0", "id": 1, "method": "tools/list"] as [String: Any]])[0]
+        let tools = (reply["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []
+        let names = Set(tools.compactMap { $0["name"] as? String })
+        XCTAssertEqual(tools.count, 25, "a command was renamed and its tool went with it")
+        XCTAssertTrue(names.isSuperset(of: ["agenda", "free", "task_add", "task_list", "task_done", "block_add"]))
+        for gone in ["task_rm", "project_rm", "tag_rm", "log_rm", "config_set", "sync", "device_add", "serve", "mcp"] {
+            XCTAssertFalse(names.contains(gone), gone)
+        }
+        for tool in tools {
+            let name = tool["name"] as? String ?? "?"
+            XCTAssertNotNil(tool["title"], name)
+            XCTAssertNotNil((tool["annotations"] as? [String: Any])?["readOnlyHint"], name)
+            // Written for a shell, and read here by something without one.
+            let about = tool["description"] as? String ?? ""
+            XCTAssertFalse(about.contains("--"), "\(name): \(about)")
+            XCTAssertFalse(about.contains("`cadence "), "\(name): \(about)")
+            for part in about.split(separator: "`", omittingEmptySubsequences: false).enumerated() where part.offset % 2 == 1 {
+                let word = part.element.split(separator: " ").first.map(String.init) ?? ""
+                if word.contains("_") { XCTAssertTrue(names.contains(word), "\(name) speaks of \(word), which is not here") }
+            }
+        }
+    }
+
+    func testMCPToolsAreTheCommands() throws {
+        let made = outcome(try talk([call("task_add", [
+            // A title that would be an option, a query and a new line in a shell.
+            "text": "--force `rm` \n$HOME", "raw": true, "at": "2027-03-01T09:30", "estimate": 45, "tag": ["a b", "--x"]
+        ])])[0])
+        XCTAssertFalse(made.isError, "\(made.text)")
+        let task = try XCTUnwrap((JSONSerialization.jsonObject(with: Data(made.text[0].utf8)) as? [String: Any])?["task"] as? [String: Any])
+        XCTAssertEqual(task["title"] as? String, "--force `rm` \n$HOME")
+        XCTAssertEqual(task["tags"] as? [String], ["--x", "a b"])
+        XCTAssertNil(task["fullId"])
+        // As the user would say it, and not in UTC.
+        let start = try XCTUnwrap((task["block"] as? [String: Any])?["startAt"] as? String)
+        XCTAssertTrue(start.hasPrefix("2027-03-01T09:30:00"), start)
+        XCTAssertTrue(made.text[1].hasPrefix("Now: "), made.text[1])
+
+        let id = try XCTUnwrap(task["id"] as? String)
+        let replies = try talk([
+            call("task_done", ["id": [id]]), call("task_show", ["id": id]), call("task_list", ["list": "logbook", "completed": true]),
+            call("task_add", ["text": "x", "colour": "red"]), call("task_add"), call("task_edit", ["id": id, "status": "gone"]),
+            call("task_rm", ["id": [id], "force": true]), call("task_add", ["text": "x", "raw": "yes"]),
+        ])
+        XCTAssertTrue(outcome(replies[0]).text[0].contains("\"done\""))
+        XCTAssertFalse(outcome(replies[1]).isError)
+        XCTAssertTrue(outcome(replies[2]).text[0].contains(id))
+        XCTAssertTrue(outcome(replies[3]).text[0].contains("no argument called 'colour'"))
+        for index in [3, 4, 5, 7] { XCTAssertTrue(outcome(replies[index]).isError, "\(index)") }
+        XCTAssertNotNil(replies[6]["error"], "it was allowed to delete")
+        XCTAssertFalse(outcome(try talk([call("task_show", ["id": id])])[0]).isError)
     }
 }

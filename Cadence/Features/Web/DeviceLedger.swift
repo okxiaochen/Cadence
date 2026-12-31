@@ -25,6 +25,24 @@ struct DeviceLedger {
         var handoff: String?
     }
 
+    /// An AI that somebody has let use the tasks. See `AgentAccess`.
+    struct Agent: Codable, Identifiable, Equatable {
+        var id: String
+        /// What it called itself.
+        var name: String
+        /// The hash of who it said it was when it was let in.
+        var client: String
+        var added: Date
+        var lastSeen: Date
+        var access: [Token]
+        var refresh: [Token]
+    }
+
+    struct Token: Codable, Equatable {
+        var hash: String
+        var expires: Date?
+    }
+
     struct Pairing: Codable, Equatable {
         /// What the link carries. Long, because nobody types it.
         var secret: String
@@ -51,6 +69,10 @@ struct DeviceLedger {
         /// `https://…`. Told to `cadence serve`, and kept here so that
         /// `cadence device add` prints a link that works.
         var address: String?
+        /// Optional because a list written before there were any does not say,
+        /// and one that cannot be read is taken for an empty one — which would
+        /// put every device out.
+        var agents: [Agent]?
     }
 
     let file: URL

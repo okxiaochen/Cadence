@@ -114,7 +114,11 @@ final class WebSharing {
     /// `https://…`, for a server on the internet. See `WebServer.Reach`.
     @ObservationIgnored private let address: String?
     /// Something worth a line in a server's log.
-    @ObservationIgnored var note: (String) -> Void = { _ in }
+    @ObservationIgnored var note: (String) -> Void = { _ in } { didSet { agents?.note = note } }
+    /// The AIs, where they can come in at all: on a server the internet can
+    /// find. They call from somebody else's machines, and are sent to and fro
+    /// between addresses, so it needs one, and HTTPS.
+    @ObservationIgnored let agents: AgentAccess?
 
     /// The page as a server offers it. Nobody is let in for being on the same
     /// machine: on a Mac that is the person at the keyboard, and on a shared
@@ -130,6 +134,7 @@ final class WebSharing {
         self.port = port
         self.listensBeyondLoopback = listensBeyondLoopback
         self.address = address
+        agents = address.map { AgentAccess(ledger: ledger, address: $0) }
         access = .network
         SharedCalendar.shared.open(besideDatabaseAt: ledger.file)
         reload()
@@ -148,6 +153,7 @@ final class WebSharing {
 
     init(model: AppModel, preferences: Preferences, defaults: UserDefaults = .standard) {
         ledger = nil
+        agents = nil
         listensBeyondLoopback = true
         address = nil
         self.model = model
@@ -400,7 +406,14 @@ final class WebSharing {
         var you: String
         var devices: [Entry]
         var isOffering: Bool
+        /// Where an AI is pointed, and which are in. Nil from a server that
+        /// is not on the internet, or is older than this.
+        var mcp: String?
+        var agents: [Entry]?
     }
+
+    /// Everything the tasks have, for whichever is asking.
+    var database: AppDatabase { model.database }
 
     /// Nil on a Mac, whose list is its own settings panel's.
     func listing(for device: Device) -> Listing? {
@@ -409,7 +422,9 @@ final class WebSharing {
         return Listing(
             address: address, you: device.id,
             devices: devices.map { .init(id: $0.id, name: $0.name, added: $0.added, lastSeen: $0.lastSeen) },
-            isOffering: pairing.map { $0.expires > Date() } ?? false
+            isOffering: pairing.map { $0.expires > Date() } ?? false,
+            mcp: agents?.resource,
+            agents: agents?.agents.map { .init(id: $0.id, name: $0.name, added: $0.added, lastSeen: $0.lastSeen) }
         )
     }
 

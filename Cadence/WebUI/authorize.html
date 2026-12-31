@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadence</title>
+<style>
+  /* On its own, like pair.html: it is handed to anybody who asks. */
+  :root { color-scheme: light dark; --bg: #fff; --text: #1d1d1f; --quiet: #6e6e73; --line: #d2d2d7; --accent: #0a84ff; --bad: #d70015; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1c1e; --text: #f5f5f7; --quiet: #98989d; --line: #3a3a3c; --bad: #ff453a; }
+  }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid; place-items: center; background: var(--bg); color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  }
+  main { width: min(380px, calc(100vw - 48px)); padding: 24px 0; }
+  h1 { font-size: 22px; font-weight: 650; margin: 0 0 12px; overflow-wrap: anywhere; }
+  p { margin: 0 0 16px; color: var(--quiet); overflow-wrap: anywhere; }
+  #warning { color: var(--bad); }
+  div { display: flex; gap: 12px; margin-top: 24px; }
+  button {
+    flex: 1; padding: 12px; font: 600 16px -apple-system, sans-serif; color: var(--text);
+    background: transparent; border: 1px solid var(--line); border-radius: 10px;
+  }
+  #allow { color: #fff; background: var(--accent); border-color: var(--accent); }
+  button:disabled { opacity: 0.45; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main hidden>
+  <h1 id="title"></h1>
+  <p id="what"></p>
+  <p id="where"></p>
+  <p id="warning" role="alert" hidden></p>
+  <div id="choice"><button id="deny">Don’t Allow</button><button id="allow">Allow</button></div>
+</main>
+<script>
+(function () {
+  // Nothing about the request is in the page as it was sent: it is all still
+  // in the address, which this asks about. That is also what lets this
+  // device's cookie be used. Somebody arriving from another site brings no
+  // cookie, by design; a question this page asks does.
+  const request = Object.fromEntries(new URLSearchParams(location.search));
+  const at = (id) => document.getElementById(id);
+  const main = document.querySelector('main');
+
+  async function ask(path, body) {
+    const response = await fetch(path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    if (response.status === 401) {
+      location.replace('/pair?next=' + encodeURIComponent(location.pathname + location.search));
+      return new Promise(() => {});
+    }
+    return response.json();
+  }
+
+  function stop(why) {
+    at('title').textContent = 'This could not be connected';
+    at('what').textContent = why;
+    at('where').hidden = at('choice').hidden = at('warning').hidden = true;
+    main.hidden = false;
+  }
+
+  async function answer(allowed) {
+    at('allow').disabled = at('deny').disabled = true;
+    try {
+      const reply = await ask('/oauth/answer', { request, allowed });
+      if (reply.error) return stop(reply.error);
+      location.replace(reply.result.to);
+      // An app is opened over the page, which is then left behind.
+      setTimeout(() => {
+        at('title').textContent = allowed ? 'Connected' : 'Not connected';
+        at('what').textContent = 'You can close this page.';
+        at('where').hidden = at('choice').hidden = at('warning').hidden = true;
+      }, 1500);
+    } catch (_) { stop('Cadence did not answer. Try again from where you started.'); }
+  }
+
+  at('allow').addEventListener('click', () => answer(true));
+  at('deny').addEventListener('click', () => answer(false));
+
+  ask('/oauth/question', request).then((reply) => {
+    if (reply.error) return stop(reply.error);
+    const { name, place, isKnown } = reply.result;
+    document.title = 'Allow ' + name + '? · Cadence';
+    at('title').textContent = 'Let “' + name + '” use your tasks?';
+    at('what').textContent = 'It could read all of them, add and change them, and see when you are busy — '
+      + 'not what your meetings are. It cannot delete a task for good. You can remove it in Settings › Devices on your Mac.';
+    at('where').textContent = isKnown ? 'You will be sent back to ' + place + '.' : '';
+    at('where').hidden = !isKnown;
+    if (!isKnown) {
+      at('warning').hidden = false;
+      at('warning').textContent = 'Your tasks would go to ' + place + ', which Cadence does not know. '
+        + 'Allow this only if you have just started connecting it yourself.';
+    }
+    main.hidden = false;
+  }).catch(() => stop('Cadence did not answer. Try again from where you started.'));
+})();
+</script>
+</body>
+</html>

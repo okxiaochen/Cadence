@@ -74,6 +74,9 @@ installed app. Opt in per run with `CADENCE_RESET_DB=1`.
 - The same window in a browser — on this Mac, or on an iPad you have added in
   Settings › Devices. A device is added once with a code; there is no password
 
+- On a [server of your own](docs/server.md), the same tasks with your Mac off —
+  and an address for Claude on your phone to use them at
+
 Cadence has **no AI of its own**, deliberately. Anyone who wants one already
 has a CLI they trust and have tuned, and would not come and tune a second one
 built into a task manager. So it goes the other direction.
@@ -125,6 +128,9 @@ caller reading stdout never mistakes an explanation for an answer.
   }
 }
 ```
+
+For an AI app that cannot run a command but can start an MCP server, that server
+is `cadence mcp`: the same commands, short of the ones that delete for good.
 
 Writes land in the database directly and are **not** in the app's undo stack,
 so `cadence task rm` is the one thing here that cannot be taken back. It
