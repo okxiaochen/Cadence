@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.17.0 — 2026-12-31
+
 - **Your tasks in Claude, on your phone and on the web.** With your tasks on a
   server that is on the internet, Settings › Devices shows an address to give
   Claude, or another AI, as a custom connector. It asks once, on a device you
