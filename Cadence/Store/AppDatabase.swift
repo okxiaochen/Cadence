@@ -59,6 +59,11 @@ final class AppDatabase {
         }
     }
 
+    /// Where it is on disk, or nothing for one in memory.
+    var path: String {
+        (writer as? DatabasePool)?.path ?? (writer as? DatabaseQueue)?.path ?? ""
+    }
+
     /// Whether `CADENCE_DB` has pointed this process at a scratch file.
     ///
     /// A scratch database is for trying things, and what is tried there must
@@ -73,6 +78,11 @@ final class AppDatabase {
 
     /// The real on-disk database: ~/Library/Application Support/Cadence/cadence.sqlite
     static func onDisk() throws -> AppDatabase {
+        // The tests run inside the app, so this is reached by every test run
+        // — with a build that may carry a migration nobody has released. It
+        // is not somebody's tasks it should be finding out on.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return try inMemory() }
+
         // `CADENCE_DB` points both halves at the same scratch file, which is
         // the only way to watch a `cadence` command land in a running app
         // without doing it to somebody's real tasks. The CLI reads the same
@@ -393,6 +403,13 @@ final class AppDatabase {
         // weather apart from the news.
         migrator.registerMigration("v15_run_title") { db in
             try db.execute(sql: "ALTER TABLE ai_run ADD COLUMN title TEXT")
+        }
+
+        // M16: what has changed, so that another copy can be told. Kept
+        // whether or not there is one: it costs a row per row, and a log begun
+        // on the day a server is added would not know what came before.
+        migrator.registerMigration("v16_sync") { db in
+            try SyncLog.migrate(db)
         }
 
         return migrator

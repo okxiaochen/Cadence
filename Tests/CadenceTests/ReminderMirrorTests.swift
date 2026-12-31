@@ -20,12 +20,12 @@ final class ReminderMirrorTests: XCTestCase {
 
     // MARK: - Identity
 
-    func testTheLinkRoundTripsToTheTask() {
+    func testTheLinkRoundTripsToTheTask() async {
         let id = UUID().uuidString
         XCTAssertEqual(ReminderMirror.taskID(from: ReminderMirror.url(for: id)), id)
     }
 
-    func testAReminderTypedByHandBelongsToNoTask() {
+    func testAReminderTypedByHandBelongsToNoTask() async {
         XCTAssertNil(ReminderMirror.taskID(from: nil))
         XCTAssertNil(ReminderMirror.taskID(from: URL(string: "https://example.com")))
         XCTAssertNil(ReminderMirror.taskID(from: URL(string: "cadence://add?text=x")))
@@ -33,7 +33,7 @@ final class ReminderMirrorTests: XCTestCase {
 
     // MARK: - Content
 
-    func testAScheduledTaskIsDueAtItsBlock() {
+    func testAScheduledTaskIsDueAtItsBlock() async {
         let todo = Todo(title: "Write", dueAt: date(11))
         let block = TimeBlock(taskID: todo.id, startAt: date(11, 14, 30), endAt: date(11, 15, 30))
         let content = ReminderMirror.content(for: todo, project: nil, block: block, calendar: utc)
@@ -42,19 +42,19 @@ final class ReminderMirrorTests: XCTestCase {
         XCTAssertEqual(content.due?.day, 11)
     }
 
-    func testADatedTaskIsDueOnTheDayWithNoTime() {
+    func testADatedTaskIsDueOnTheDayWithNoTime() async {
         let todo = Todo(title: "Write", dueAt: date(12))
         let content = ReminderMirror.content(for: todo, project: nil, block: nil, calendar: utc)
         XCTAssertEqual(content.due?.day, 12)
         XCTAssertNil(content.due?.hour)
     }
 
-    func testAnUndatedTaskHasNoDueDate() {
+    func testAnUndatedTaskHasNoDueDate() async {
         let content = ReminderMirror.content(for: Todo(title: "Someday"), project: nil, block: nil, calendar: utc)
         XCTAssertNil(content.due)
     }
 
-    func testContentCarriesProjectPriorityAndCompletion() {
+    func testContentCarriesProjectPriorityAndCompletion() async {
         let project = Project(name: "Cadence")
         var todo = Todo(title: "Ship", notes: "the thing", priority: .high, projectID: project.id)
         todo.status = .done
@@ -68,7 +68,7 @@ final class ReminderMirrorTests: XCTestCase {
     /// EventKit returns components with a calendar and time zone filled in.
     /// Calling that a change would save every reminder on every pass, and each
     /// save triggers another pass.
-    func testDueComparisonIgnoresWhatEventKitAddsBack() {
+    func testDueComparisonIgnoresWhatEventKitAddsBack() async {
         let ours = DateComponents(year: 2026, month: 12, day: 11, hour: 9, minute: 0)
         var theirs = ours
         theirs.calendar = utc
@@ -86,7 +86,7 @@ final class ReminderMirrorTests: XCTestCase {
 
     // MARK: - Reading ticks back
 
-    func testATickOverThereCompletesAnOpenTask() {
+    func testATickOverThereCompletesAnOpenTask() async {
         let ticked = ReminderMirror.completedElsewhere(
             reminders: [("a", true), ("b", false)],
             openTaskIDs: ["a", "b"],
@@ -97,7 +97,7 @@ final class ReminderMirrorTests: XCTestCase {
 
     /// Done here, published ticked, then reopened here: the reminder is still
     /// ticked, but the change is Cadence's and must not be read back.
-    func testReopeningHereIsNotReadAsATickThere() {
+    func testReopeningHereIsNotReadAsATickThere() async {
         let ticked = ReminderMirror.completedElsewhere(
             reminders: [("a", true)],
             openTaskIDs: ["a"],
@@ -106,7 +106,7 @@ final class ReminderMirrorTests: XCTestCase {
         XCTAssertTrue(ticked.isEmpty)
     }
 
-    func testATickOnATaskAlreadyClosedHereChangesNothing() {
+    func testATickOnATaskAlreadyClosedHereChangesNothing() async {
         let ticked = ReminderMirror.completedElsewhere(
             reminders: [("a", true)],
             openTaskIDs: [],
@@ -117,7 +117,7 @@ final class ReminderMirrorTests: XCTestCase {
 
     // MARK: - Capturing typed reminders
 
-    func testATypedReminderWithATimeIsScheduled() {
+    func testATypedReminderWithATimeIsScheduled() async {
         let captured = ReminderMirror.captured(
             title: "  Call the bank ",
             notes: nil,
@@ -131,7 +131,7 @@ final class ReminderMirrorTests: XCTestCase {
         XCTAssertEqual(captured?.priority, .high)
     }
 
-    func testATypedReminderWithADayOnlyIsDatedNotScheduled() {
+    func testATypedReminderWithADayOnlyIsDatedNotScheduled() async {
         let captured = ReminderMirror.captured(
             title: "Milk", notes: "oat", due: DateComponents(year: 2026, month: 12, day: 14),
             priority: 0, calendar: utc
@@ -142,14 +142,14 @@ final class ReminderMirrorTests: XCTestCase {
         XCTAssertEqual(captured?.priority, Priority.none)
     }
 
-    func testAnEmptyReminderIsNotCaptured() {
+    func testAnEmptyReminderIsNotCaptured() async {
         XCTAssertNil(ReminderMirror.captured(title: "  ", notes: nil, due: nil, priority: 0))
         XCTAssertNil(ReminderMirror.captured(title: nil, notes: "x", due: nil, priority: 0))
     }
 
     /// Whatever a captured task is pushed back as must be what the reminder
     /// already says, or capturing it would rewrite the thing just typed.
-    func testACapturedTimeRoundTripsUnchanged() {
+    func testACapturedTimeRoundTripsUnchanged() async {
         let due = DateComponents(year: 2026, month: 12, day: 14, hour: 16, minute: 45)
         let captured = ReminderMirror.captured(title: "x", notes: nil, due: due, priority: 0, calendar: utc)!
         let todo = Todo(title: "x")
@@ -158,13 +158,13 @@ final class ReminderMirrorTests: XCTestCase {
         XCTAssertTrue(ReminderMirror.sameDue(due, pushed))
     }
 
-    func testPriorityRoundTrips() {
+    func testPriorityRoundTrips() async {
         for priority in Priority.allCases {
             XCTAssertEqual(ReminderMirror.priority(fromEventKit: ReminderMirror.priority(priority)), priority)
         }
     }
 
-    func testCapturedRemindersBecomeTasksInOneUndoStep() throws {
+    func testCapturedRemindersBecomeTasksInOneUndoStep() async throws {
         let database = try AppDatabase.inMemory()
         let model = AppModel(database: database)
         let undo = UndoManager()
@@ -179,7 +179,7 @@ final class ReminderMirrorTests: XCTestCase {
         undo.endUndoGrouping()
         XCTAssertEqual(ids.count, 2)
 
-        let (untimed, timed, block) = try database.writer.read { db in
+        let (untimed, timed, block) = try await database.writer.read { db in
             (try TodoRepository.fetch(db, id: ids[0]),
              try TodoRepository.fetch(db, id: ids[1]),
              try TimeBlock.filter(Column("taskID") == ids[1]).fetchOne(db))
@@ -190,13 +190,14 @@ final class ReminderMirrorTests: XCTestCase {
         XCTAssertEqual(block?.startAt, date(14, 9))
 
         undo.undo()
-        let remaining = try database.writer.read { db in try Todo.fetchCount(db) }
+        let remaining = try await database.writer.read { db in try Todo.fetchCount(db) }
         XCTAssertEqual(remaining, 0)
     }
 
     // MARK: - What is mirrored
 
-    func testOpenAndRecentlyFinishedTasksAreMirrored() throws {
+    #if canImport(EventKit)
+    func testOpenAndRecentlyFinishedTasksAreMirrored() async throws {
         let database = try AppDatabase.inMemory()
         let now = date(11, 12)
         let open = Todo(title: "Open")
@@ -211,21 +212,23 @@ final class ReminderMirrorTests: XCTestCase {
         cancelled.completedAt = date(11)
         let inbox = Todo(title: "Inbox", status: .inbox)
 
-        try database.writer.write { db in
+        let (starts, ends) = (date(12, 9), date(12, 10))
+        try await database.writer.write { db in
             for todo in [open, recent, old, cancelled, inbox] { try todo.insert(db) }
-            try TimeBlock(taskID: open.id, startAt: date(12, 9), endAt: date(12, 10)).insert(db)
+            try TimeBlock(taskID: open.id, startAt: starts, endAt: ends).insert(db)
         }
 
-        let mirrored = try database.writer.read { db in
+        let mirrored = try await database.writer.read { db in
             try RemindersSyncService.mirroredTasks(db, now: now)
         }
         XCTAssertEqual(Set(mirrored.map(\.todo.title)), ["Open", "Recent", "Inbox"])
         XCTAssertNotNil(mirrored.first { $0.todo.id == open.id }?.block)
     }
+    #endif
 
     // MARK: - Applying ticks
 
-    func testTicksFromRemindersAreOneUndoStepAndCompleteChildren() throws {
+    func testTicksFromRemindersAreOneUndoStepAndCompleteChildren() async throws {
         let database = try AppDatabase.inMemory()
         let model = AppModel(database: database)
         let undo = UndoManager()
@@ -234,7 +237,7 @@ final class ReminderMirrorTests: XCTestCase {
 
         let parent = Todo(title: "Parent")
         let child = Todo(title: "Child", parentID: parent.id)
-        try database.writer.write { db in
+        try await database.writer.write { db in
             try parent.insert(db)
             try child.insert(db)
         }

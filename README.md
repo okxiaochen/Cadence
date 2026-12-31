@@ -130,6 +130,14 @@ Writes land in the database directly and are **not** in the app's undo stack,
 so `cadence task rm` is the one thing here that cannot be taken back. It
 refuses without `--force` when there is anything to lose.
 
+## On a server
+
+Optional. By default your tasks are on your Mac and nothing needs setting up. If
+you want them reachable with the Mac shut, the same Cadence runs on Linux —
+`cadence serve` — and your Mac keeps a full copy that works offline.
+[docs/server.md](docs/server.md) has the steps for Fly and for a machine you
+reach by SSH.
+
 ## Documents
 
 | Doc | Contents |

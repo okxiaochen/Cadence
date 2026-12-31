@@ -13,7 +13,8 @@
   // Lives at the end of whichever pane is rightmost, so it is always in the
   // window's top corner and never moves when the layout does.
   C.layoutSwitch = function () {
-    return `<div class="segmented layout-switch">${layouts.map((layout) => (
+    const shown = C.phone() ? layouts.filter((layout) => layout.id !== 'split') : layouts;
+    return `<div class="segmented layout-switch">${shown.map((layout) => (
       `<button class="${C.ui.layout === layout.id ? 'on' : ''}" data-action="set-layout" data-layout="${layout.id}" title="${layout.title}">${C.icon(layout.icon, 15)}</button>`)).join('')}</div>`;
   };
 
@@ -28,10 +29,15 @@
   // the keyboard-less. The sidebar is still wanted (and remembered as on); it
   // comes out over the content when asked for and goes back when used.
   C.squeezed = function () {
+    if (C.phone()) return true;
     return C.ui.sidebar && innerWidth - C.ui.sizes.sidebar < NEEDS[C.ui.layout];
   };
   // Whether the sidebar is taking up room beside the content right now.
   C.sidebarDocked = () => C.ui.sidebar && !C.squeezed();
+
+  // The sidebar's own width is for beside the content. Over a phone's it is
+  // most of the screen, leaving enough of what is under it to put it away by.
+  const sidebarWidth = () => (C.phone() ? Math.min(300, innerWidth - 72) : C.ui.sizes.sidebar);
 
   C.applySizes = function () {
     const room = innerWidth - (C.sidebarDocked() ? C.ui.sizes.sidebar : 0);
@@ -40,7 +46,7 @@
     const list = C.ui.layout === 'split'
       ? C.clamp(C.ui.sizes.list, LIST_MIN, Math.max(LIST_MIN, room - CAL_MIN - 1))
       : C.ui.sizes.list;
-    root.style.setProperty('--sidebar-w', C.ui.sizes.sidebar + 'px');
+    root.style.setProperty('--sidebar-w', sidebarWidth() + 'px');
     root.style.setProperty('--list-w', list + 'px');
   };
 
@@ -56,6 +62,8 @@
     if (!C.state) return;
     const ui = C.ui;
     const open = !!C.state.detail;
+    document.documentElement.classList.toggle('phone', C.phone());
+    if (C.phone() && ui.layout === 'split') ui.layout = 'list';
 
     const classes = ['layout-' + ui.layout];
     const squeezed = C.squeezed();

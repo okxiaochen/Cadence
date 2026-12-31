@@ -37,7 +37,7 @@ final class WebSharingTests: XCTestCase {
     /// Guards the build, not the code: the page is a folder copied into the
     /// app, and nothing else would notice if it were not. The symptom would
     /// be a shipped release whose window is empty.
-    func testThePageIsInsideTheAppBeingTested() throws {
+    func testThePageIsInsideTheAppBeingTested() async throws {
         let index = try XCTUnwrap(WebAssets.file(at: "index.html"), "no WebUI/index.html in the app")
         let html = String(decoding: index.data, as: UTF8.self)
         let named = html.components(separatedBy: "\"").filter { $0.hasSuffix(".js") || $0.hasSuffix(".css") || $0.hasSuffix(".png") }
@@ -47,24 +47,24 @@ final class WebSharingTests: XCTestCase {
         }
     }
 
-    func testNothingOutsideThePageIsServed() {
+    func testNothingOutsideThePageIsServed() async {
         XCTAssertNil(WebAssets.file(at: "../Info.plist"))
         XCTAssertNil(WebAssets.file(at: "/js/../../Info.plist"))
     }
 
     /// The default is the one that opens nothing to anybody.
-    func testItStartsOutForThisMacOnly() {
+    func testItStartsOutForThisMacOnly() async {
         XCTAssertEqual(sharing.access, .thisMac)
         XCTAssertTrue(sharing.devices.isEmpty)
     }
 
-    func testWithNoCodeOnOfferNothingPairs() {
+    func testWithNoCodeOnOfferNothingPairs() async {
         XCTAssertNil(token(sharing.redeem(code: "123456", deviceName: "iPad")))
         XCTAssertNil(token(sharing.redeem(code: "", deviceName: "iPad")))
         XCTAssertTrue(sharing.devices.isEmpty)
     }
 
-    func testACodeAddsOneDeviceAndIsThenSpent() throws {
+    func testACodeAddsOneDeviceAndIsThenSpent() async throws {
         let offered = sharing.beginPairing()
         let first = try XCTUnwrap(token(sharing.redeem(code: offered.secret, deviceName: "iPad · Safari")))
 
@@ -76,7 +76,7 @@ final class WebSharingTests: XCTestCase {
     }
 
     /// Typed with the space the panel shows it with.
-    func testTheDigitsWorkAsTyped() throws {
+    func testTheDigitsWorkAsTyped() async throws {
         let offered = sharing.beginPairing()
         let digits = try XCTUnwrap(offered.digits)
         XCTAssertEqual(digits.count, 6)
@@ -86,26 +86,27 @@ final class WebSharingTests: XCTestCase {
     }
 
     /// A million possibilities is only safe while guesses are counted.
-    func testFiveWrongGuessesEndTheOffer() throws {
+    func testFiveWrongGuessesEndTheOffer() async throws {
         let offered = sharing.beginPairing()
         let digits = try XCTUnwrap(offered.digits)
         let wrong = digits == "000000" ? "111111" : "000000"
         for _ in 0..<5 { XCTAssertNil(token(sharing.redeem(code: wrong, deviceName: "x"))) }
-        XCTAssertNil(sharing.pairing)
+        XCTAssertNil(sharing.pairing?.digits)
         XCTAssertNil(token(sharing.redeem(code: digits, deviceName: "x")), "the right digits worked after five wrong ones")
+        XCTAssertNotNil(token(sharing.redeem(code: offered.secret, deviceName: "iPad")), "the link went with them")
     }
 
     /// A link made to last a day has nothing short enough to guess.
-    func testALongLivedCodeHasNoDigits() {
+    func testALongLivedCodeHasNoDigits() async {
         XCTAssertNil(sharing.beginPairing(lasting: 86_400).digits)
     }
 
-    func testAnExpiredCodeIsRefused() {
+    func testAnExpiredCodeIsRefused() async {
         let offered = sharing.beginPairing(lasting: -1)
         XCTAssertNil(token(sharing.redeem(code: offered.secret, deviceName: "x")))
     }
 
-    func testARemovedDeviceIsNoLongerKnown() throws {
+    func testARemovedDeviceIsNoLongerKnown() async throws {
         let offered = sharing.beginPairing()
         let held = try XCTUnwrap(token(sharing.redeem(code: offered.secret, deviceName: "iPad")))
         sharing.remove(try XCTUnwrap(sharing.devices.first))
@@ -114,7 +115,7 @@ final class WebSharingTests: XCTestCase {
 
     /// What is written down must not be what lets a device in: preferences
     /// are a file anybody at the Mac can read.
-    func testOnlyAHashIsKept() throws {
+    func testOnlyAHashIsKept() async throws {
         let offered = sharing.beginPairing()
         let held = try XCTUnwrap(token(sharing.redeem(code: offered.secret, deviceName: "iPad")))
         let stored = String(decoding: try XCTUnwrap(defaults.data(forKey: "webDevices")), as: UTF8.self)
@@ -136,7 +137,7 @@ final class WebSharingTests: XCTestCase {
 
     /// The whole point: no second trip to the Mac for what the person holding
     /// it thinks of as the same iPad.
-    func testADeviceCanVouchForItsOwnHomeScreenOnce() throws {
+    func testADeviceCanVouchForItsOwnHomeScreenOnce() async throws {
         let (device, _) = try addedDevice()
         let code = try XCTUnwrap(sharing.handoff(for: device))
         XCTAssertTrue(sharing.isHandoff(code))
@@ -151,7 +152,7 @@ final class WebSharingTests: XCTestCase {
     }
 
     /// Reloading the page must not kill the code an icon was just made with.
-    func testTheSameCodeIsHandedBackUntilItIsUsed() throws {
+    func testTheSameCodeIsHandedBackUntilItIsUsed() async throws {
         let (device, _) = try addedDevice()
         let first = try XCTUnwrap(sharing.handoff(for: device))
         XCTAssertEqual(sharing.handoff(for: try XCTUnwrap(sharing.devices.first)), first)
@@ -159,7 +160,7 @@ final class WebSharingTests: XCTestCase {
         XCTAssertNotEqual(sharing.handoff(for: try XCTUnwrap(sharing.devices.first)), first)
     }
 
-    func testOnlyAHashOfTheHandoffIsKept() throws {
+    func testOnlyAHashOfTheHandoffIsKept() async throws {
         let (device, _) = try addedDevice()
         let code = try XCTUnwrap(sharing.handoff(for: device))
         let stored = String(decoding: try XCTUnwrap(defaults.data(forKey: "webDevices")), as: UTF8.self)
@@ -168,7 +169,7 @@ final class WebSharingTests: XCTestCase {
         XCTAssertNotNil(token(try make().redeem(code: code, deviceName: "iPad · Home Screen")))
     }
 
-    func testARemovedDeviceVouchesForNobody() throws {
+    func testARemovedDeviceVouchesForNobody() async throws {
         let (device, _) = try addedDevice()
         let code = try XCTUnwrap(sharing.handoff(for: device))
         sharing.remove(device)
@@ -180,7 +181,7 @@ final class WebSharingTests: XCTestCase {
     /// An icon goes on presenting the code it was made with every time it is
     /// opened without a cookie. That is not somebody guessing at six digits,
     /// and must not use the guesses up.
-    func testASpentLongCodeDoesNotCountAsAGuess() throws {
+    func testASpentLongCodeDoesNotCountAsAGuess() async throws {
         let (device, _) = try addedDevice()
         let code = try XCTUnwrap(sharing.handoff(for: device))
         _ = sharing.redeem(code: code, deviceName: "x")
@@ -191,7 +192,7 @@ final class WebSharingTests: XCTestCase {
         XCTAssertNotNil(token(sharing.redeem(code: try XCTUnwrap(offered.digits), deviceName: "x")))
     }
 
-    func testTheCookieIsKeptFromScriptsAndOtherSites() {
+    func testTheCookieIsKeptFromScriptsAndOtherSites() async {
         let header = WebSharing.cookieHeader("abc")
         XCTAssertTrue(header.contains("HttpOnly"))
         XCTAssertTrue(header.contains("SameSite=Strict"))
@@ -200,7 +201,7 @@ final class WebSharingTests: XCTestCase {
 
     /// After the `#`, so that fetching the link — a message preview — sends
     /// the code to nobody.
-    func testTheLinkCarriesItsCodeWhereItIsNotSent() {
+    func testTheLinkCarriesItsCodeWhereItIsNotSent() async {
         let offered = sharing.beginPairing()
         let link = sharing.pairingLink(host: "mac.local", pairing: offered)
         XCTAssertEqual(link, "http://mac.local:\(sharing.port)/pair#\(offered.secret)")

@@ -135,7 +135,7 @@
       + `</header>`
       + `<div class="list-scroll" data-key="scroll" role="listbox" aria-multiselectable="true" aria-label="${esc(query.title)}">`
       + (empty
-        ? `<div class="empty">${C.icon('done', 30)}<b>Nothing here</b><span>Add a task below, or press ⌥Space anywhere.</span></div>`
+        ? `<div class="empty">${C.icon('done', 30)}<b>Nothing here</b><span>${C.remote || C.phone() ? 'Add a task below.' : 'Add a task below, or press ⌥Space anywhere.'}</span></div>`
         : sections.map(section).join(''))
       + `</div>`
       + `<footer class="composer" data-key="composer">`
@@ -153,7 +153,7 @@
           + `</div>`
         : '')
       + `<div class="composer-field" data-key="field">${C.icon('plus', 15)}`
-      + `<input type="text" data-role="composer" placeholder="New task — try  #tag  @project  !2  ~45m  tomorrow 2pm" spellcheck="false"></div>`
+      + `<input type="text" data-role="composer" placeholder="${C.phone() ? 'New task — #tag  @project  tomorrow 2pm' : 'New task — try  #tag  @project  !2  ~45m  tomorrow 2pm'}" spellcheck="false"></div>`
       + `<div class="chips" data-key="chips">${chips.map((chip) => `<span class="chip">${esc(chip)}</span>`).join('')}</div>`
       + `</footer>`
       + `<div class="unschedule-hint"><span>Drop to take it off the calendar</span></div>`

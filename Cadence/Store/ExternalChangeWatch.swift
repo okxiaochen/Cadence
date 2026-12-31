@@ -1,4 +1,6 @@
+#if canImport(AppKit)
 import AppKit
+#endif
 import Foundation
 import GRDB
 
@@ -93,6 +95,7 @@ final class ExternalChangeWatch {
     /// a minimised window, and a list that stops refreshing when you minimise
     /// the window is exactly the stale-data bug this prevents.
     private func observeActivation() {
+        #if canImport(AppKit)
         let center = NotificationCenter.default
         activationObservers = [
             center.addObserver(
@@ -110,6 +113,7 @@ final class ExternalChangeWatch {
                 MainActor.assumeIsolated { self?.suspend() }
             }
         ]
+        #endif
     }
 
     deinit {

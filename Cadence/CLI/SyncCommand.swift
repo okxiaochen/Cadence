@@ -25,6 +25,12 @@ enum SyncCommand {
             arguments: [.flag("wait", "Give the app a moment and report that it was asked.")],
             examples: ["cadence sync"],
             run: { arguments, _ in
+                #if !canImport(AppKit)
+                throw CLIError.failure(
+                    "Apple Reminders can only be reached from a Mac.",
+                    hint: "Run this on a Mac that syncs with this server."
+                )
+                #else
                 try open("cadence://sync")
                 if arguments.flag("wait") { Thread.sleep(forTimeInterval: 1.5) }
                 return CLIResult(
@@ -35,6 +41,7 @@ enum SyncCommand {
                     ]),
                     text: "Asked Cadence to sync. The result shows in Settings › Calendar."
                 )
+                #endif
             }
         )
     }

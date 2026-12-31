@@ -108,14 +108,14 @@ try {
     expect(reply.status, 403, 'a cross-site action');
   });
 
-  await check('six digits get five guesses, and then the code is gone', async () => {
+  await check('six digits get five guesses, and the link outlives them', async () => {
     const offered = await debug('pair', 10);
     ok(/^\d{6}$/.test(offered.digits), 'no digits were offered');
     const wrong = offered.digits === '000000' ? '111111' : '000000';
     const guess = (code) => get(away + '/pair', { method: 'POST', body: JSON.stringify({ code }) });
     for (let i = 0; i < 5; i += 1) expect((await guess(wrong)).status, 403, `wrong guess ${i + 1}`);
     expect((await guess(offered.digits)).status, 403, 'the right digits after five wrong ones');
-    ok(!(await debug('sharing')).offering, 'the code is still on offer');
+    ok((await debug('sharing')).offering, 'a stranger’s guesses took the link away too');
   });
 
   await check('a link adds the device once, by a button, and never asks again', async () => {

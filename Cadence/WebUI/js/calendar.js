@@ -119,7 +119,7 @@
     const first = new Date(days[0]);
     const last = new Date(days[days.length - 1]);
     const month = (date) => date.toLocaleDateString(undefined, { month: 'short' });
-    const year = last.getFullYear() === new Date(C.state.today).getFullYear() ? '' : `, ${last.getFullYear()}`;
+    const year = C.phone() || last.getFullYear() === new Date(C.state.today).getFullYear() ? '' : `, ${last.getFullYear()}`;
     if (days.length === 1) {
       return first.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) + year;
     }
@@ -267,7 +267,12 @@
       scroll.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
     }
   };
-  C.actions['cal-scale'] = (node) => C.call('calendar', { scale: node.dataset.scale });
+  C.setScale = function (scale) {
+    C.ui.scale = scale;
+    if (C.remote) C.keepArrangement();
+    C.call('calendar', { scale });
+  };
+  C.actions['cal-scale'] = (node) => C.setScale(node.dataset.scale);
 
   // A step of zoom from a button keeps the middle of what is showing in the
   // middle, there being no pointer to keep it under.
@@ -302,7 +307,7 @@
       { label: 'Zoom Out', action: () => C.zoomCalendar(-8) },
       { separator: true },
     ].concat(calendar.scales.map((scale) => ({
-      label: scale.title, checked: scale.id === calendar.scale, action: () => C.call('calendar', { scale: scale.id }),
+      label: scale.title, checked: scale.id === calendar.scale, action: () => C.setScale(scale.id),
     }))));
   };
   C.actions['connect-calendar'] = () => C.call('connectCalendar');

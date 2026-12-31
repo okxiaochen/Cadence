@@ -214,7 +214,7 @@ final class CalendarTests: XCTestCase {
     }
 
     @MainActor
-    func testHourHeightIsClampedToUsableZoom() {
+    func testHourHeightIsClampedToUsableZoom() async {
         let preferences = Preferences(defaults: scratchPreferences())
         preferences.hourHeight = 5_000
         XCTAssertEqual(preferences.hourHeight, 200)

@@ -258,7 +258,7 @@ enum DayBucket: Hashable {
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
-        formatter.locale = .autoupdatingCurrent
+        formatter.locale = Region.locale
         formatter.setLocalizedDateFormatFromTemplate(template)
         return formatter.string(from: date)
     }

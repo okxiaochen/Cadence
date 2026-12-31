@@ -19,6 +19,10 @@ const { webkit } = require('playwright');
 
 const base = process.env.CADENCE_WEB_URL || 'http://127.0.0.1:8791';
 const shots = process.env.CADENCE_SHOTS || '';
+// A server lets nobody in for being on the same machine: `name=value` of a
+// device that has been added.
+const cookie = process.env.CADENCE_WEB_COOKIE || '';
+const headers = cookie ? { Cookie: cookie } : {};
 const only = process.argv.slice(2);
 if (shots) mkdirSync(shots, { recursive: true });
 
@@ -28,10 +32,10 @@ let page;
 
 // ---- Talking to the app ----------------------------------------------------
 
-const state = async () => (await fetch(base + '/api/state')).json();
+const state = async () => (await fetch(base + '/api/state', { headers })).json();
 const call = async (action, args = {}) => {
   const reply = await (await fetch(base + '/api/call', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, args }),
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ action, args }),
   })).json();
   if (!reply.ok) throw new Error(`${action}: ${reply.error}`);
   return reply.result;
@@ -427,6 +431,53 @@ check('a window too narrow for the sidebar gives it up and keeps the layout whol
     await page.waitForTimeout(450);
   }
   expect(await measure(), wide, 'back at full width');
+});
+
+check('a phone shows one thing at a time, and nothing wider than itself', async () => {
+  const s = await state();
+  const subject = task(s, 'Book the dentist');
+  const left = (selector) => page.evaluate((q) => Math.round(document.querySelector(q).getBoundingClientRect().left), selector);
+  const overflow = () => page.evaluate(() => Array.from(document.querySelectorAll('.pane-head button, .detail-head button, .prop, .composer-field, .dayhead'))
+    .filter((node) => { const r = node.getBoundingClientRect(); return r.width && r.left >= 0 && r.left < innerWidth && r.right > innerWidth + 1; }).map((node) => node.outerHTML.slice(0, 60)));
+  try {
+    await page.setViewportSize({ width: 390, height: 720 });
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => Array.from(document.querySelectorAll('.pane.list .layout-switch button')).map((node) => node.dataset.layout)), ['list', 'calendar'], 'the layouts offered');
+    expect(await page.evaluate(() => Math.round(document.querySelector('.pane.list').getBoundingClientRect().width)), 390, 'the list');
+    expect(await overflow(), [], 'cut off in the list');
+
+    await page.click('.pane.list [data-action="toggle-sidebar"]');
+    await page.waitForTimeout(350);
+    expect(await left('.sidebar'), 0, 'the sidebar over the list');
+    await page.click('.sb-item[data-list="smart.upcoming"]');
+    await until((now) => now.query.selection === 'smart.upcoming', 'the list picked in the sidebar');
+    await page.waitForTimeout(350);
+    ok(await left('.sidebar') < -200, 'the sidebar stayed out after a list was picked');
+    await call('setSelection', { key: 'smart.today' });
+    await page.waitForSelector(row(subject.id));
+
+    await call('inspect', { id: subject.id });
+    await page.waitForFunction(() => document.querySelector('#app.detail-open'));
+    await page.waitForTimeout(350);
+    expect(await left('.detail'), 0, 'an open task lies over all of it');
+    expect(await overflow(), [], 'cut off in the task');
+    await page.click('[data-action="detail-close"]');
+    await until((now) => !now.detail, 'the task closed');
+    await page.waitForTimeout(350);
+
+    await page.click('.pane.list [data-layout="calendar"]');
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => Math.round(document.querySelector('.pane.cal').getBoundingClientRect().width)), 390, 'the calendar');
+    expect(await overflow(), [], 'cut off in the calendar');
+    await page.click('.pane.cal [data-layout="list"]');
+  } finally {
+    await call('setSelection', { key: 'smart.today' });
+    await call('select', { ids: [] });
+    await call('setLayout', { value: 'split' });
+    await page.setViewportSize({ width: 1180, height: 760 });
+    await until((now) => now.ui.layout === 'split' && now.query.selection === 'smart.today', 'the window as it was');
+    await page.waitForTimeout(450);
+  }
 });
 
 check('the detail panel opens beside the list, and what is typed there is kept', async () => {
@@ -915,6 +966,10 @@ check('the page takes the system\'s accent colour and its clock', async () => {
 
 const browser = await webkit.launch();
 const context = await browser.newContext({ viewport: { width: 1180, height: 760 }, deviceScaleFactor: 2, colorScheme: process.env.CADENCE_SCHEME || 'light' });
+if (cookie) {
+  const [name, value] = cookie.split(/=(.*)/s);
+  await context.addCookies([{ name, value, url: base, httpOnly: true, sameSite: 'Strict' }]);
+}
 page = await context.newPage();
 const errors = [];
 page.on('pageerror', (error) => errors.push(String(error)));
@@ -941,8 +996,9 @@ await call('calendar', { today: true });
   // The made-up tasks are dated from the day they were made. On any other
   // day every check that looks for "today at two" would fail for a reason
   // that has nothing to do with the page.
-  const fresh = await state();
-  const anchor = fresh.calendar.entries.find((item) => item.kind === 'block' && item.title === 'Draft the release notes');
+  const release = (now) => now.calendar.entries.find((item) => item.kind === 'block' && item.title === 'Draft the release notes');
+  // The days are drawn a moment before what is on them, on a copy just started.
+  const anchor = release(await until(release, 'the made-up tasks').catch(() => state()));
   if (!anchor || anchor.day !== D[0] || clock(anchor.start) !== at(0, '10:00')) {
     console.error('The scratch tasks are not as they were made today — a day has passed, or a failed run left them moved.\nStart over with:  scripts/web-dev.sh --reseed');
     process.exit(2);

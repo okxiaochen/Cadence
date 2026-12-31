@@ -1,0 +1,42 @@
+# Cadence on Fly, at https://<app>.fly.dev. See docs/server.md.
+app = "CHANGE-ME"
+primary_region = "sjc"
+
+[build]
+  dockerfile = "../Dockerfile"
+  build-target = "fly"
+
+[http_service]
+  internal_port = 8790
+  # What anybody is sent over the way in is their tasks, or the cookie that
+  # opens them. Never without HTTPS.
+  force_https = true
+  # Asleep, it would not hear a Mac that has been offline come back, and an
+  # agent would wait for it to start.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 150
+    hard_limit = 200
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/pair"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[mounts]
+  source = "cadence_data"
+  destination = "/data"
+  snapshot_retention = 14
+
+[[restart]]
+  policy = "always"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

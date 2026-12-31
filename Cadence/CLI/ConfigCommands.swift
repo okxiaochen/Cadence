@@ -128,6 +128,9 @@ enum ConfigCommands {
                     defaults.set(value, forKey: key)
                     stored = .bool(value)
                 }
+                // Linux writes settings out when asked, not when it gets
+                // round to it — which is after this process has gone.
+                _ = defaults.synchronize()
 
                 return CLIResult(
                     json: .object([("ok", .bool(true)), (key, stored)]),

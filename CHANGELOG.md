@@ -13,6 +13,21 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Your tasks can live on a server, so your iPad works with the Mac shut.**
+  Settings › Storage. It is a choice, and staying on this Mac is still the
+  default with nothing to set up. With a server, this Mac keeps a complete copy:
+  it works offline, sends what changed when it is back, and you can stop using
+  the server at any time without moving anything.
+- The server is Cadence itself, on any Linux machine: a small one on Fly, at an
+  address only devices you have added can use, or the development box you already
+  reach by SSH, where an agent can file tasks with `cadence` at any hour. The
+  guide is `docs/server.md` in the repository.
+- **Cadence fits a phone.** Open it in an iPhone's browser, or from its Home
+  Screen: the list and the calendar one at a time, larger type, and buttons a
+  thumb can hit.
+- On a server every device has its own view, so changing lists on your phone
+  leaves your iPad where it was. Picking a date on a touch screen no longer
+  brings the keyboard up over the calendar.
 - **The `cadence` command reads a plain date and time**, such as
   `--at 2026-12-19T14:30`, as this Mac's own time. Its help always offered
   that form, and the command refused it unless a time zone was added.

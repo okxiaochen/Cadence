@@ -1,5 +1,7 @@
-import AppKit
 import Foundation
+#if canImport(AppKit)
+import AppKit
+#endif
 import Observation
 
 /// How the window is laid out: the list, the calendar, or both.
@@ -63,7 +65,11 @@ final class WebBridge {
 
     /// Bumped on every refresh. The browser transport polls it; the drag code
     /// uses it to know when the state it is waiting for has arrived.
-    private(set) var version = 0
+    ///
+    /// Counted on from the time of day rather than from nothing, so that a
+    /// page left open while this was replaced — by a restart, or on a server by
+    /// making room for another device — holds a number that is behind it.
+    private(set) var version = Int(Date().timeIntervalSince1970 * 1000)
     private(set) var stateJSON = "{}"
 
     /// Called after `stateJSON` has been rebuilt: the window's turn, then
@@ -71,12 +77,17 @@ final class WebBridge {
     var onChange: (() -> Void)?
     var onServe: (() -> Void)?
 
-    private let defaults = UserDefaults.standard
+    private let defaults = UserDefaults.forCadence
     private var defaultsObserver: (any NSObjectProtocol)?
     private var systemObservers: [any NSObjectProtocol] = []
     private var lastUI: [String: AnyHashable] = [:]
 
-    init(model: AppModel, preferences: Preferences) {
+    /// Whether one device has this to itself (`WebSharing.bridge(for:)`), and
+    /// so may arrange it to suit its own screen.
+    let isOneDevices: Bool
+
+    init(model: AppModel, preferences: Preferences, isOneDevices: Bool = false) {
+        self.isOneDevices = isOneDevices
         self.model = model
         self.preferences = preferences
         refresh()
@@ -94,6 +105,7 @@ final class WebBridge {
             }
         }
 
+        #if canImport(AppKit)
         // The accent colour and the 12- or 24-hour clock are the system's
         // settings, and neither is anything observation tracking can see.
         systemObservers = [NSColor.systemColorsDidChangeNotification, NSLocale.currentLocaleDidChangeNotification].map { name in
@@ -101,6 +113,7 @@ final class WebBridge {
                 MainActor.assumeIsolated { self?.scheduleRefresh() }
             }
         }
+        #endif
     }
 
     deinit {
@@ -138,6 +151,12 @@ final class WebBridge {
     /// a few milliseconds apart. Eight snapshots were being built and drawn
     /// for one dropped block, some of them showing a block the list had not
     /// heard about yet. Waiting a frame folds them into one.
+    /// Said outright as well as listened for: Foundation on Linux sends no
+    /// notification when a default changes.
+    private func arrangementChanged() {
+        if uiSignature() != lastUI { refresh() }
+    }
+
     private var refreshPending = false
     private func scheduleRefresh() {
         guard !refreshPending else { return }
@@ -176,6 +195,7 @@ final class WebBridge {
         var out: [String: Any] = [
             "now": ms(Date()),
             "today": ms(calendar.startOfDay(for: Date())),
+            "own": isOneDevices,
             "ui": [
                 "layout": layout,
                 "sidebar": showsSidebar,
@@ -190,7 +210,7 @@ final class WebBridge {
                 "hour12": Self.uses12HourClock,
                 // 0 for Sunday. The month in the date picker starts its weeks
                 // where the grid beside it does.
-                "firstWeekday": Calendar.current.firstWeekday - 1,
+                "firstWeekday": Region.firstWeekday - 1,
                 // The window behind the page is a blur of the desktop; the
                 // page stops painting its own fills over it.
                 "translucent": preferences.background.isTranslucent,
@@ -222,6 +242,7 @@ final class WebBridge {
     /// control takes. A page that kept a blue of its own would be the one
     /// thing in the window that had not heard.
     private static var accentHex: String {
+        #if canImport(AppKit)
         guard let color = NSColor.controlAccentColor.usingColorSpace(.sRGB) else { return "#0A7AFF" }
         return String(
             format: "#%02X%02X%02X",
@@ -229,12 +250,15 @@ final class WebBridge {
             Int((color.greenComponent * 255).rounded()),
             Int((color.blueComponent * 255).rounded())
         )
+        #else
+        return ServerPerson.accent ?? "#0A7AFF"
+        #endif
     }
 
     /// Asked of the formatter rather than of the locale: the "24-Hour Time"
     /// switch overrides what the region would otherwise use.
     private static var uses12HourClock: Bool {
-        DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current)?.contains("a") ?? true
+        DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: Region.locale)?.contains("a") ?? true
     }
 
     private func query() -> [String: Any] {
@@ -741,11 +765,14 @@ final class WebBridge {
         case "setLayout":
             guard let mode = WorkspaceMode(rawValue: try a.string("value")) else { throw badValue() }
             defaults.set(mode.rawValue, forKey: WebInterface.Key.layout)
+            arrangementChanged()
         case "setSidebar":
             defaults.set(try a.bool("value"), forKey: WebInterface.Key.showsSidebar)
+            arrangementChanged()
         case "setSizes":
             guard let sizes = args["sizes"] as? [String: Any] else { throw badValue() }
             defaults.set(sizes, forKey: WebInterface.Key.sizes)
+            arrangementChanged()
 
         default:
             throw Failure(message: "The page asked for “\(action)”, which this version of Cadence does not know.")

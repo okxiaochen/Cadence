@@ -25,12 +25,12 @@ final class CaptureContextTests: XCTestCase {
         calendar.date(from: DateComponents(year: 2026, month: 8, day: day, hour: hour))!
     }
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         database = try AppDatabase.inMemory()
         model = AppModel(database: database)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         model = nil
         database = nil
     }
@@ -42,7 +42,7 @@ final class CaptureContextTests: XCTestCase {
 
     // MARK: - The date a list implies
 
-    func testADayListDatesWhatYouAddToIt() {
+    func testADayListDatesWhatYouAddToIt() async {
         XCTAssertEqual(
             AppModel.defaultDate(for: .smart(.today), now: date(5, 14), calendar: calendar),
             date(5)
@@ -53,7 +53,7 @@ final class CaptureContextTests: XCTestCase {
         )
     }
 
-    func testAProjectOrTagSaysNothingAboutWhen() {
+    func testAProjectOrTagSaysNothingAboutWhen() async {
         for selection: SidebarSelection in [
             .project("p1"), .tag("t1"), .smart(.anytime), .smart(.stalled), .smart(.logbook)
         ] {
@@ -66,8 +66,8 @@ final class CaptureContextTests: XCTestCase {
 
     // MARK: - Which list wins
 
-    func testAnExplicitContextBeatsTheWindowsList() throws {
-        let project = try database.writer.write { db in
+    func testAnExplicitContextBeatsTheWindowsList() async throws {
+        let project = try await database.writer.write { db in
             try CatalogRepository.insert(db, Project(name: "Work"))
         }
         // The window is on Today, so without a context the task would be dated.
@@ -83,8 +83,8 @@ final class CaptureContextTests: XCTestCase {
         XCTAssertNil(created.dueAt, "a project list says nothing about when")
     }
 
-    func testAContextWithoutAProjectDoesNotInheritTheWindows() throws {
-        let project = try database.writer.write { db in
+    func testAContextWithoutAProjectDoesNotInheritTheWindows() async throws {
+        let project = try await database.writer.write { db in
             try CatalogRepository.insert(db, Project(name: "Work"))
         }
         model.query.selection = .project(project.id)
@@ -99,8 +99,8 @@ final class CaptureContextTests: XCTestCase {
         XCTAssertEqual(created.dueAt, date(5))
     }
 
-    func testWithoutAContextTheWindowsListStillApplies() throws {
-        let project = try database.writer.write { db in
+    func testWithoutAContextTheWindowsListStillApplies() async throws {
+        let project = try await database.writer.write { db in
             try CatalogRepository.insert(db, Project(name: "Work"))
         }
         model.query.selection = .project(project.id)
@@ -109,7 +109,7 @@ final class CaptureContextTests: XCTestCase {
         XCTAssertEqual(created.projectID, project.id)
     }
 
-    func testTypingADateBeatsBothOfThem() throws {
+    func testTypingADateBeatsBothOfThem() async throws {
         model.query.selection = .smart(.today)
         let id = model.createTodo(
             title: "explicitly tomorrow",
@@ -121,11 +121,11 @@ final class CaptureContextTests: XCTestCase {
 
     // MARK: - The whole round trip
 
-    func testATaskTypedIntoTheMenuBarLandsAtTheBottomOfToday() throws {
+    func testATaskTypedIntoTheMenuBarLandsAtTheBottomOfToday() async throws {
         // The reported case: today already holds work whose titles sort before
         // anything you are about to type, and the window is on some other
         // list. Goes through the real repository, fetch and builder.
-        let project = try database.writer.write { db in
+        let project = try await database.writer.write { db in
             try CatalogRepository.insert(db, Project(name: "Work"))
         }
         model.query.selection = .project(project.id)
@@ -144,7 +144,7 @@ final class CaptureContextTests: XCTestCase {
             model.createTodo(title: "beans", context: CaptureContext(dueAt: today))
         )
 
-        let details = try database.writer.read { db in
+        let details = try await database.writer.read { db in
             try TodoRepository.fetchDetails(db, query: TodoQuery(selection: .smart(.today)))
         }
         let sections = AgendaBuilder.sections(
@@ -166,7 +166,7 @@ final class CaptureContextTests: XCTestCase {
 
     // MARK: - Newest last
 
-    func testEachNewTaskSortsAfterTheOneBeforeIt() throws {
+    func testEachNewTaskSortsAfterTheOneBeforeIt() async throws {
         let ids = ["first", "second", "third"].compactMap {
             model.createTodo(title: $0, context: CaptureContext(dueAt: date(5)))
         }

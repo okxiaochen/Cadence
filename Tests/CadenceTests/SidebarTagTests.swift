@@ -14,12 +14,12 @@ final class SidebarTagTests: XCTestCase {
     private var database: AppDatabase!
     private var model: AppModel!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         database = try AppDatabase.inMemory()
         model = AppModel(database: database)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         model = nil
         database = nil
     }
@@ -36,20 +36,20 @@ final class SidebarTagTests: XCTestCase {
 
     // MARK: - Making one
 
-    func testANewTagKeepsTheColourYouPicked() throws {
+    func testANewTagKeepsTheColourYouPicked() async throws {
         let id = try XCTUnwrap(model.createTag(name: "deep work", colorHex: "#FF0000"))
         let tag = try XCTUnwrap(try tags().first { $0.id == id })
         XCTAssertEqual(tag.name, "deep work")
         XCTAssertEqual(tag.colorHex, "#FF0000")
     }
 
-    func testCaptureStillGetsAColourChosenForIt() throws {
+    func testCaptureStillGetsAColourChosenForIt() async throws {
         let id = try XCTUnwrap(model.createTag(name: "from capture"))
         let tag = try XCTUnwrap(try tags().first { $0.id == id })
         XCTAssertTrue(Palette.choices.contains(tag.colorHex))
     }
 
-    func testAnExistingTagIsNotRecolouredOrDuplicated() throws {
+    func testAnExistingTagIsNotRecolouredOrDuplicated() async throws {
         let first = try XCTUnwrap(model.createTag(name: "Deep", colorHex: "#111111"))
         let again = try XCTUnwrap(model.createTag(name: "deep", colorHex: "#222222"))
 
@@ -60,16 +60,16 @@ final class SidebarTagTests: XCTestCase {
 
     // MARK: - Removing one
 
-    func testDeletingATagClearsItFromEveryTaskThatHadIt() throws {
-        let tagged = try database.writer.write { db in
+    func testDeletingATagClearsItFromEveryTaskThatHadIt() async throws {
+        let tagged = try await database.writer.write { db in
             try TodoRepository.insert(db, Todo(title: "tagged"))
         }
-        let also = try database.writer.write { db in
+        let also = try await database.writer.write { db in
             try TodoRepository.insert(db, Todo(title: "also tagged"))
         }
         let id = try XCTUnwrap(model.createTag(name: "doomed"))
         let keeper = try XCTUnwrap(model.createTag(name: "kept"))
-        try database.writer.write { db in
+        try await database.writer.write { db in
             try TodoRepository.setTags(db, taskID: tagged.id, tagIDs: [id, keeper])
             try TodoRepository.setTags(db, taskID: also.id, tagIDs: [id])
         }
@@ -82,22 +82,22 @@ final class SidebarTagTests: XCTestCase {
         XCTAssertEqual(try tags().map(\.id), [keeper])
     }
 
-    func testDeletingATagKeepsTheTasks() throws {
-        let todo = try database.writer.write { db in
+    func testDeletingATagKeepsTheTasks() async throws {
+        let todo = try await database.writer.write { db in
             try TodoRepository.insert(db, Todo(title: "survivor"))
         }
         let id = try XCTUnwrap(model.createTag(name: "doomed"))
-        try database.writer.write { db in
+        try await database.writer.write { db in
             try TodoRepository.setTags(db, taskID: todo.id, tagIDs: [id])
         }
 
         model.deleteTag(id: id)
 
-        let still = try database.writer.read { db in try Todo.fetchOne(db, key: todo.id) }
+        let still = try await database.writer.read { db in try Todo.fetchOne(db, key: todo.id) }
         XCTAssertNotNil(still, "a tag is a label, not an owner")
     }
 
-    func testDeletingTheTagYouAreLookingAtSendsYouSomewhereReal() throws {
+    func testDeletingTheTagYouAreLookingAtSendsYouSomewhereReal() async throws {
         let id = try XCTUnwrap(model.createTag(name: "doomed"))
         model.query.selection = .tag(id)
 

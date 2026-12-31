@@ -20,6 +20,9 @@ struct SettingsView: View {
             NotificationSettings()
                 .tabItem { Label("Alerts", systemImage: "bell") }
                 .tag("alerts")
+            StorageSettings()
+                .tabItem { Label("Storage", systemImage: "externaldrive") }
+                .tag("storage")
             DeviceSettings()
                 .tabItem { Label("Devices", systemImage: "ipad.and.iphone") }
                 .tag("devices")
@@ -549,6 +552,126 @@ private struct CommandLineToolRow: View {
             failure = message
         }
         status = CommandLineTool.status
+    }
+}
+
+/// Whether this Mac is the only place the tasks are.
+///
+/// It is unless somebody says otherwise, and for most people it should be:
+/// there is nothing here to set up, and nothing to run. The other choice is
+/// for tasks that have to be reachable with this Mac shut.
+private struct StorageSettings: View {
+    @Environment(SyncEngine.self) private var sync
+    @State private var wantsServer = false
+    @State private var address = ""
+    @State private var digits = ""
+    @State private var problem: String?
+    @State private var isJoining = false
+    @State private var isLeaving = false
+
+    var body: some View {
+        Form {
+            Section("Where your tasks are kept") {
+                Picker("Keep them", selection: Binding(
+                    get: { sync.server != nil || wantsServer },
+                    set: { chooses in
+                        problem = nil
+                        if chooses { wantsServer = true } else if sync.server != nil { isLeaving = true } else { wantsServer = false }
+                    }
+                )) {
+                    Text("On this Mac").tag(false)
+                    Text("On a server, with a copy here").tag(true)
+                }
+                Text(sync.server != nil || wantsServer
+                     ? "Your other devices open the server, so they work with this Mac shut. This Mac keeps "
+                       + "everything as well: it works offline, and sends what changed when it is back."
+                     : "Nothing to set up. Other devices can open Cadence while this Mac is on — see Devices.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let server = sync.server {
+                Section("Server") {
+                    LabeledContent("Address") { Text(server).textSelection(.enabled) }
+                    LabeledContent("Status") {
+                        VStack(alignment: .trailing, spacing: Metrics.tight) {
+                            StorageStatus(status: sync.status)
+                            if sync.waiting > 0, sync.status != .syncing {
+                                Text("\(sync.waiting) \(sync.waiting == 1 ? "change" : "changes") waiting to be sent")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    HStack {
+                        Button("Sync Now") { sync.syncNow() }
+                        Button("Stop Using This Server…") { isLeaving = true }
+                    }
+                    Text("Apple Calendar and Reminders are kept up by this Mac, so they wait while it is off.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else if wantsServer {
+                Section("Server") {
+                    TextField("Address", text: $address, prompt: Text("https://….fly.dev"))
+                    if !address.contains("#") {
+                        TextField("Code", text: $digits, prompt: Text("000 000"))
+                    }
+                    if let problem {
+                        Text(problem)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                    }
+                    Button(isJoining ? "Connecting…" : "Connect") { join() }
+                        .disabled(isJoining || address.isEmpty)
+                    Text("Run `cadence device add` on the server. Paste the link it prints, or type the server’s "
+                         + "address and the six digits. Tasks already here and tasks already there are put together.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .confirmationDialog("Keep your tasks on this Mac only?", isPresented: $isLeaving) {
+            Button("Stop Using This Server") {
+                sync.leave()
+                wantsServer = false
+            }
+        } message: {
+            Text("Everything stays here, and what is on the server stays there. They stop hearing about each other.")
+        }
+    }
+
+    private func join() {
+        problem = nil
+        isJoining = true
+        Task {
+            defer { isJoining = false }
+            do {
+                try await sync.join(address: address, digits: digits)
+                (address, digits) = ("", "")
+            } catch {
+                problem = error.localizedDescription
+            }
+        }
+    }
+}
+
+private struct StorageStatus: View {
+    var status: SyncEngine.Status
+
+    var body: some View {
+        switch status {
+        case .off: Text("Off")
+        case .syncing: Text("Syncing…")
+        case .upToDate(let when):
+            Text("Up to date, as of \(when.formatted(date: .omitted, time: .shortened))")
+        case .unreachable(let why):
+            Text("Can’t reach it. Trying again by itself.").help(why)
+        case .refused(let why):
+            Text(why).foregroundStyle(.red)
+        }
     }
 }
 

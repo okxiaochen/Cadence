@@ -119,7 +119,9 @@
     place(node, at);
     stack.push({ node, items: [], hot: -1, custom: true });
     const first = node.querySelector('[autofocus]') || node.querySelector('input, textarea');
-    if (first) first.focus();
+    // Not under a finger: a caret there brings the keyboard up over the days
+    // that were about to be tapped.
+    if (first && !C.phone() && !matchMedia('(hover: none)').matches) first.focus();
     return node;
   };
 

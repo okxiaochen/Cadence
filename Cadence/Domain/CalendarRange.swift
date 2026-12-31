@@ -11,13 +11,13 @@ enum CalendarRange {
     static func title(for days: [Date], calendar: Calendar = .current) -> String {
         guard let first = days.first, let last = days.last else { return "" }
         if days.count == 1 {
-            return first.formatted(.dateTime.weekday(.wide).month(.wide).day())
+            return first.formatted(.dateTime.locale(Region.locale).weekday(.wide).month(.wide).day())
         }
         if calendar.isDate(first, equalTo: last, toGranularity: .month) {
-            return "\(first.formatted(.dateTime.month(.wide).day()))–"
-                + "\(last.formatted(.dateTime.day())), \(first.formatted(.dateTime.year()))"
+            return "\(first.formatted(.dateTime.locale(Region.locale).month(.wide).day()))–"
+                + "\(last.formatted(.dateTime.locale(Region.locale).day())), \(first.formatted(.dateTime.locale(Region.locale).year()))"
         }
-        return "\(first.formatted(.dateTime.month(.abbreviated).day())) – "
-            + "\(last.formatted(.dateTime.month(.abbreviated).day()))"
+        return "\(first.formatted(.dateTime.locale(Region.locale).month(.abbreviated).day())) – "
+            + "\(last.formatted(.dateTime.locale(Region.locale).month(.abbreviated).day()))"
     }
 }

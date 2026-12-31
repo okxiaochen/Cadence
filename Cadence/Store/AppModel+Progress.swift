@@ -1,4 +1,6 @@
+#if canImport(AppKit)
 import AppKit
+#endif
 import Foundation
 import GRDB
 
@@ -37,6 +39,8 @@ extension AppModel {
     /// exactly where the session should stop. It is recorded rather than acted
     /// on immediately, because the work happens on waking.
     func startAbandonedTimerWatch() {
+        // A server does not sleep. The eight-hour cap still applies there.
+        #if canImport(AppKit)
         let center = NSWorkspace.shared.notificationCenter
         sleepObserver = center.addObserver(
             forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
@@ -48,6 +52,7 @@ extension AppModel {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.truncateAbandonedTimers() }
         }
+        #endif
         truncateAbandonedTimers()
     }
 

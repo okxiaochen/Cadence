@@ -26,7 +26,7 @@ enum CommandTree {
                 so `task rm` is the one thing that cannot be taken back — it \
                 asks for --force when there is anything to lose.
                 """,
-            children: [
+            children: serving + [
                 TaskCommands.spec,
                 BlockCommands.spec,
                 TimerCommands.spec,
@@ -41,6 +41,15 @@ enum CommandTree {
                 schema
             ]
         )
+    }
+
+    /// Only where there is no app to do it.
+    private static var serving: [CommandSpec] {
+        #if canImport(AppKit)
+        []
+        #else
+        [ServeCommand.spec, DeviceCommands.spec]
+        #endif
     }
 
     static var schema: CommandSpec {
@@ -135,6 +144,11 @@ enum Version {
     /// A literal here would be a second copy of the version, and the copy
     /// nobody edits is the one that lies.
     static let current: String = {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
+        if let bundled = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String { return bundled }
+        // Linux has no Info.plist to embed. The image puts the same number in
+        // a file beside the binary.
+        let beside = Bundle.main.bundleURL.appendingPathComponent("VERSION")
+        let written = try? String(contentsOf: beside, encoding: .utf8)
+        return written?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "unknown"
     }()
 }

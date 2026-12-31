@@ -9,6 +9,12 @@ import Foundation
 
 // MARK: - Argument intake
 
+#if !canImport(AppKit)
+// Tasks are nobody else's to read, and a Linux box has other people on it.
+umask(0o077)
+ServerPerson.adopt()
+#endif
+
 var words = Array(CommandLine.arguments.dropFirst())
 var globals = GlobalOptions()
 

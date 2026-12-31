@@ -16,12 +16,12 @@ final class InspectorFlowTests: XCTestCase {
     private var database: AppDatabase!
     private var model: AppModel!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         database = try AppDatabase.inMemory()
         model = AppModel(database: database)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         model = nil
         database = nil
     }
@@ -33,7 +33,7 @@ final class InspectorFlowTests: XCTestCase {
 
     // MARK: - Following
 
-    func testSelectingAnotherTaskMovesAnOpenPanelToIt() throws {
+    func testSelectingAnotherTaskMovesAnOpenPanelToIt() async throws {
         let first = try insert("first")
         let second = try insert("second")
 
@@ -43,13 +43,13 @@ final class InspectorFlowTests: XCTestCase {
         XCTAssertEqual(model.inspectedID, second.id)
     }
 
-    func testSelectingDoesNotOpenAPanelThatWasClosed() throws {
+    func testSelectingDoesNotOpenAPanelThatWasClosed() async throws {
         let todo = try insert("a task")
         model.selection = [todo.id]
         XCTAssertNil(model.inspectedID, "selection alone must not throw a window at you")
     }
 
-    func testAMultipleSelectionLeavesThePanelOnTheTaskItHad() throws {
+    func testAMultipleSelectionLeavesThePanelOnTheTaskItHad() async throws {
         let first = try insert("first")
         let second = try insert("second")
 
@@ -61,7 +61,7 @@ final class InspectorFlowTests: XCTestCase {
 
     // MARK: - Putting it away
 
-    func testClearingTheSelectionClosesThePanel() throws {
+    func testClearingTheSelectionClosesThePanel() async throws {
         let todo = try insert("a task")
         model.inspect(todo.id)
         model.selection = [todo.id]
@@ -71,7 +71,7 @@ final class InspectorFlowTests: XCTestCase {
         XCTAssertNil(model.inspectedID)
     }
 
-    func testClearingTheSelectionLeavesAPanelOpenedFromElsewhereAlone() throws {
+    func testClearingTheSelectionLeavesAPanelOpenedFromElsewhereAlone() async throws {
         // Opened from a calendar block or the menu bar, where the list
         // selection was never involved: nothing changed, so nothing closes.
         let todo = try insert("a task")
@@ -82,7 +82,7 @@ final class InspectorFlowTests: XCTestCase {
 
     // MARK: - Where it sits
 
-    func testFollowingYourSelectionDoesNotCountAsAskingForIt() throws {
+    func testFollowingYourSelectionDoesNotCountAsAskingForIt() async throws {
         // The panel repositions per request, so a follow must not bump the
         // counter — otherwise it slides to the pointer on every click and the
         // thing you are reading moves while you read it.
@@ -96,7 +96,7 @@ final class InspectorFlowTests: XCTestCase {
         XCTAssertEqual(model.inspectRequests, afterRequest)
     }
 
-    func testAskingForATaskCountsEveryTime() throws {
+    func testAskingForATaskCountsEveryTime() async throws {
         let todo = try insert("a task")
         model.inspect(todo.id)
         let once = model.inspectRequests

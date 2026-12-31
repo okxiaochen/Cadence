@@ -14,7 +14,7 @@ final class TagTests: XCTestCase {
     private var model: AppModel!
     private var undo: UndoManager!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         database = try AppDatabase.inMemory()
         model = AppModel(database: database)
         undo = UndoManager()
@@ -22,7 +22,7 @@ final class TagTests: XCTestCase {
         model.undoManager = undo
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         model = nil
         database = nil
         undo = nil
@@ -64,7 +64,7 @@ final class TagTests: XCTestCase {
 
     // MARK: -
 
-    func testANameNobodyHasUsedBecomesATagAndLandsOnTheTask() throws {
+    func testANameNobodyHasUsedBecomesATagAndLandsOnTheTask() async throws {
         let id = try makeTodo("Rewrite the feed")
 
         addTag("plumbing", to: id)
@@ -75,7 +75,7 @@ final class TagTests: XCTestCase {
 
     /// The reason this goes through `findOrCreateTag` rather than inserting:
     /// typing a tag you already have must not leave you with two of it.
-    func testAnExistingNameAttachesRatherThanDuplicating() throws {
+    func testAnExistingNameAttachesRatherThanDuplicating() async throws {
         let first = try makeTodo("One")
         let second = try makeTodo("Two")
 
@@ -87,7 +87,7 @@ final class TagTests: XCTestCase {
         XCTAssertEqual(try tagNames(on: second), ["Deep"])
     }
 
-    func testAddingTheSameTagTwiceIsNotTwoOfIt() throws {
+    func testAddingTheSameTagTwiceIsNotTwoOfIt() async throws {
         let id = try makeTodo("Rewrite the feed")
 
         addTag("plumbing", to: id)
@@ -96,7 +96,7 @@ final class TagTests: XCTestCase {
         XCTAssertEqual(try tagNames(on: id), ["plumbing"])
     }
 
-    func testBlankAndWhitespaceNamesDoNothing() throws {
+    func testBlankAndWhitespaceNamesDoNothing() async throws {
         let id = try makeTodo("Rewrite the feed")
 
         addTag("", to: id)
@@ -106,7 +106,7 @@ final class TagTests: XCTestCase {
         XCTAssertEqual(try tagCount, 0)
     }
 
-    func testTheNameIsTrimmedRatherThanStoredWithItsSpaces() throws {
+    func testTheNameIsTrimmedRatherThanStoredWithItsSpaces() async throws {
         let id = try makeTodo("Rewrite the feed")
 
         addTag("  plumbing  ", to: id)
@@ -116,7 +116,7 @@ final class TagTests: XCTestCase {
 
     /// Creating the tag and attaching it is one action, so it has to be one
     /// undo — two `mutate` calls would make typing a tag name take two ⌘Z.
-    func testCreatingAndAttachingIsASingleUndoStep() throws {
+    func testCreatingAndAttachingIsASingleUndoStep() async throws {
         let id = try makeTodo("Rewrite the feed")
 
         addTag("plumbing", to: id)

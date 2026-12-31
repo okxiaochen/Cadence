@@ -22,7 +22,12 @@ final class CLITests: XCTestCase {
     /// in. Hard-coding that relationship is how a test starts silently
     /// skipping itself after an unrelated packaging change.
     private static let binary: URL? = {
+        #if canImport(AppKit)
         var directory = Bundle(for: CLITests.self).bundleURL
+        #else
+        // No bundles: the test runner is itself a file beside the tool.
+        var directory = Bundle.main.bundleURL.appendingPathComponent("tests")
+        #endif
         for _ in 0..<6 {
             directory = directory.deletingLastPathComponent()
             let candidate = directory.appendingPathComponent("cadence")
@@ -129,7 +134,7 @@ final class CLITests: XCTestCase {
         let commands = result.json()["commands"] as? [[String: Any]] ?? []
         let names = Set(commands.compactMap { $0["command"] as? String })
 
-        let expected: Set<String> = [
+        var expected: Set<String> = [
             "cadence task add", "cadence task list", "cadence task show", "cadence task edit",
             "cadence task done", "cadence task reopen", "cadence task rm", "cadence task move",
             "cadence task tag", "cadence task untag",
@@ -145,6 +150,9 @@ final class CLITests: XCTestCase {
             "cadence config get", "cadence config set", "cadence config keys",
             "cadence schema"
         ]
+        #if !canImport(AppKit)
+        expected.formUnion(["cadence serve", "cadence device add", "cadence device list", "cadence device remove"])
+        #endif
         XCTAssertEqual(expected.subtracting(names), [], "missing from the schema")
         XCTAssertEqual(names.subtracting(expected), [], "in the schema but not expected here")
     }

@@ -8,6 +8,7 @@ struct CadenceApp: App {
     @State private var updater: Updater
     @State private var notifications: NotificationService
     @State private var sharing: WebSharing
+    @State private var sync: SyncEngine
     @State private var startupError: String?
 
     /// The View menu drives whichever interface is on screen, and the two keep
@@ -87,7 +88,13 @@ struct CadenceApp: App {
         _quickCapture = State(initialValue: QuickCaptureController(model: model))
         _updater = State(initialValue: Updater(database: database))
         _notifications = State(initialValue: NotificationService(model: model))
-        _sharing = State(initialValue: WebSharing(model: model, preferences: Preferences.shared))
+        let sharing = WebSharing(model: model, preferences: Preferences.shared)
+        _sharing = State(initialValue: sharing)
+        let sync = SyncEngine(model: model)
+        _sync = State(initialValue: sync)
+        #if DEBUG
+        sharing.debugSync = sync
+        #endif
         _startupError = State(initialValue: failure)
     }
 
@@ -169,6 +176,7 @@ struct CadenceApp: App {
                 .environment(updater)
                 .environment(notifications)
                 .environment(sharing)
+                .environment(sync)
         }
     }
 

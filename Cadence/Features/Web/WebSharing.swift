@@ -1,7 +1,5 @@
-import AppKit
-import CryptoKit
+import Foundation
 import Observation
-import SystemConfiguration
 
 /// Who may open Cadence in a browser, and how they came to be allowed.
 ///
@@ -30,33 +28,9 @@ final class WebSharing {
         case network
     }
 
-    struct Device: Codable, Identifiable, Equatable {
-        var id: String
-        var name: String
-        var hash: String
-        var added: Date
-        var lastSeen: Date
-        /// The hash of a code this device may hand to one other place — in
-        /// practice its own Home Screen. See `handoff(for:)`.
-        var handoff: String?
-    }
-
-    struct Pairing: Equatable {
-        /// What the link carries. Long, because nobody types it.
-        var secret: String
-        /// What is typed instead when there is no camera to point. Short, so
-        /// it gets a handful of guesses and no more; absent from a link made
-        /// to last longer than somebody would stand at the Mac reading digits.
-        var digits: String?
-        var expires: Date
-        var misses = 0
-    }
-
-    struct Address: Identifiable, Equatable {
-        var host: String
-        var label: String
-        var id: String { host }
-    }
+    typealias Device = DeviceLedger.Device
+    typealias Pairing = DeviceLedger.Pairing
+    typealias Address = LocalAddresses.Address
 
     enum Redemption {
         case paired(token: String)
@@ -66,7 +40,7 @@ final class WebSharing {
     static let cookieName = "cadence_device"
     /// Port 8790 unless a scratch run says otherwise. Fixed, because the
     /// address is something people put on a home screen.
-    static let defaultPort: UInt16 = 8790
+    nonisolated static let defaultPort: UInt16 = 8790
 
     var access: Access {
         didSet {
@@ -100,11 +74,80 @@ final class WebSharing {
     /// browser never builds a snapshot for one.
     @ObservationIgnored private(set) lazy var bridge: WebBridge = {
         let bridge = WebBridge(model: model, preferences: preferences)
-        bridge.onServe = { [weak self] in self?.server?.stateChanged() }
+        bridge.onServe = { [weak self, weak bridge] in bridge.map { self?.server?.stateChanged($0) } }
         return bridge
     }()
 
+    /// The view each device has open, on a server: most recently used last.
+    @ObservationIgnored private var views: [(device: String, bridge: WebBridge)] = []
+    private static let mostViews = 8
+
+    /// What a device sees and does.
+    ///
+    /// From a Mac that is the window itself: an iPad in the next room is the
+    /// same desk. A server has no window. Which list is showing, what is
+    /// selected and which task is open are then each device's own — a phone
+    /// going to another list must not turn the page on an iPad — and so is
+    /// undo. The tasks are the same ones: every model here is on one database
+    /// and hears of what the others write.
+    func bridge(for device: Device?) -> WebBridge {
+        guard ledger != nil, let device else { return bridge }
+        if let index = views.firstIndex(where: { $0.device == device.id }) {
+            let view = views.remove(at: index)
+            views.append(view)
+            return view.bridge
+        }
+        let own = AppModel(database: model.database)
+        own.undoManager = UndoManager()
+        let bridge = WebBridge(model: own, preferences: preferences, isOneDevices: true)
+        bridge.onServe = { [weak self, weak bridge] in bridge.map { self?.server?.stateChanged($0) } }
+        views.append((device.id, bridge))
+        // The one unused longest is let go. If it comes back it starts at Today.
+        if views.count > Self.mostViews { views.removeFirst() }
+        return bridge
+    }
+
+    /// Where the list is when this is a server's rather than a Mac's. See
+    /// `DeviceLedger`.
+    @ObservationIgnored private let ledger: DeviceLedger?
+    @ObservationIgnored private let listensBeyondLoopback: Bool
+    /// `https://…`, for a server on the internet. See `WebServer.Reach`.
+    @ObservationIgnored private let address: String?
+    /// Something worth a line in a server's log.
+    @ObservationIgnored var note: (String) -> Void = { _ in }
+
+    /// The page as a server offers it. Nobody is let in for being on the same
+    /// machine: on a Mac that is the person at the keyboard, and on a shared
+    /// Linux box it is everybody with an account there.
+    init(
+        model: AppModel, preferences: Preferences, ledger: DeviceLedger,
+        port: UInt16, listensBeyondLoopback: Bool, address: String? = nil
+    ) {
+        self.model = model
+        self.preferences = preferences
+        self.defaults = .forCadence
+        self.ledger = ledger
+        self.port = port
+        self.listensBeyondLoopback = listensBeyondLoopback
+        self.address = address
+        access = .network
+        reload()
+        restart()
+    }
+
+    /// For the Macs that keep a copy of what this server has. Not offered by
+    /// a Mac: one that follows a server is not one to follow.
+    @ObservationIgnored private(set) lazy var sync: SyncHub? = {
+        guard ledger != nil else { return nil }
+        let hub = SyncHub(model: model)
+        hub.onChange = { [weak self] in self?.server?.syncChanged() }
+        return hub
+    }()
+
     init(model: AppModel, preferences: Preferences, defaults: UserDefaults = .standard) {
+        ledger = nil
+        listensBeyondLoopback = true
+        address = nil
         self.model = model
         self.preferences = preferences
         self.defaults = defaults
@@ -131,7 +174,12 @@ final class WebSharing {
         server = nil
         problem = nil
         do {
-            server = try WebServer(port: port, reach: access == .network ? .network : .thisMac, sharing: self)
+            let reach: WebServer.Reach = if ledger != nil {
+                .server(beyondLoopback: listensBeyondLoopback, address: address)
+            } else {
+                access == .network ? .network : .thisMac
+            }
+            server = try WebServer(port: port, reach: reach, sharing: self)
             #if DEBUG
             server?.evaluate = debugEvaluate
             server?.inspect = debugInspect
@@ -144,6 +192,9 @@ final class WebSharing {
     #if DEBUG
     /// The window lends the server its web view, for `/debug/…`.
     @ObservationIgnored var debugEvaluate: WebServer.Evaluate? { didSet { server?.evaluate = debugEvaluate } }
+    #if os(macOS)
+    @ObservationIgnored var debugSync: SyncEngine?
+    #endif
     @ObservationIgnored var debugInspect: WebServer.Inspect? { didSet { server?.inspect = debugInspect } }
     #endif
 
@@ -153,6 +204,7 @@ final class WebSharing {
     /// after the last one went quiet. An open page asks again every 25
     /// seconds, so "quiet" means closed.
     func heardFromAnotherDevice() {
+        #if os(macOS)
         if awake == nil {
             awake = ProcessInfo.processInfo.beginActivity(
                 options: .userInitiatedAllowingIdleSystemSleep,
@@ -166,12 +218,43 @@ final class WebSharing {
             ProcessInfo.processInfo.endActivity(awake)
             self.awake = nil
         }
+        #endif
     }
 
     // MARK: - Devices
 
+    /// What another process has done to the list since it was last looked at.
+    private func reload() {
+        guard let ledger else { return }
+        let contents = ledger.read()
+        if contents.devices != devices {
+            devices = contents.devices
+            reindex()
+        }
+        if contents.pairing != pairing { pairing = contents.pairing }
+    }
+
+    /// Everything that changes the list goes through here, so that on a
+    /// server it changes what is there now and not what was there earlier.
+    private func changing<T>(_ work: () -> T) -> T {
+        guard let ledger else { return work() }
+        return ledger.locked {
+            reload()
+            let before = ledger.read()
+            let result = work()
+            var after = before
+            after.devices = devices
+            after.pairing = pairing
+            // Only when something changed: a stranger may ask as often as they
+            // like, and should not be writing to the disk by doing it.
+            if after != before { try? ledger.write(after) }
+            return result
+        }
+    }
+
     func device(holding token: String) -> Device? {
-        guard let id = hashes[Self.hash(token)] else { return nil }
+        reload()
+        guard let id = hashes[DeviceLedger.hash(token)] else { return nil }
         return devices.first { $0.id == id }
     }
 
@@ -180,18 +263,22 @@ final class WebSharing {
     /// preferences is heard by everything that watches them.
     func sawDevice(_ device: Device) {
         let now = Date()
-        guard let index = devices.firstIndex(where: { $0.id == device.id }) else { return }
         guard now >= saveSeenAfter[device.id, default: .distantPast] else { return }
-        saveSeenAfter[device.id] = now.addingTimeInterval(600)
-        devices[index].lastSeen = now
-        save()
+        changing {
+            guard let index = devices.firstIndex(where: { $0.id == device.id }) else { return }
+            saveSeenAfter[device.id] = now.addingTimeInterval(600)
+            devices[index].lastSeen = now
+            save()
+        }
     }
 
     func remove(_ device: Device) {
-        handoffCodes[device.id] = nil
-        devices.removeAll { $0.id == device.id }
-        reindex()
-        save()
+        changing {
+            handoffCodes[device.id] = nil
+            devices.removeAll { $0.id == device.id }
+            reindex()
+            save()
+        }
     }
 
     private func reindex() {
@@ -199,6 +286,7 @@ final class WebSharing {
     }
 
     private func save() {
+        guard ledger == nil else { return }
         if let data = try? JSONEncoder().encode(devices) { defaults.set(data, forKey: Key.devices) }
     }
 
@@ -207,15 +295,8 @@ final class WebSharing {
     /// Starts offering a code, replacing any that was on offer.
     @discardableResult
     func beginPairing(lasting seconds: TimeInterval = 600) -> Pairing {
-        let digits = seconds <= 600
-            ? String(format: "%06d", Int.random(in: 0..<1_000_000))
-            : nil
-        let pairing = Pairing(
-            secret: Self.randomToken(bytes: 24),
-            digits: digits,
-            expires: Date().addingTimeInterval(seconds)
-        )
-        self.pairing = pairing
+        let pairing = Pairing.make(lasting: seconds)
+        changing { self.pairing = pairing }
         // Gone from the panel when it stops working, not when somebody next
         // looks.
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds + 0.5) { [weak self] in
@@ -228,11 +309,22 @@ final class WebSharing {
     func cancelPairing() { pairing = nil }
 
     func redeem(code: String, deviceName: String) -> Redemption {
+        changing { redeemed(code: code, deviceName: deviceName) }
+    }
+
+    /// Where a code comes from, for somebody who needs another.
+    private var askForAnother: String {
+        ledger == nil
+            ? "Ask for a new one in Settings › Devices on the Mac."
+            : "Run `cadence device add` on the server for a new one."
+    }
+
+    private func redeemed(code: String, deviceName: String) -> Redemption {
         let code = code.filter { !$0.isWhitespace }
 
         // A device vouching for its own Home Screen. Looked for first, and
         // spent whether or not anything else is on offer.
-        if !code.isEmpty, let index = devices.firstIndex(where: { $0.handoff == Self.hash(code) }) {
+        if !code.isEmpty, let index = devices.firstIndex(where: { $0.handoff == DeviceLedger.hash(code) }) {
             handoffCodes[devices[index].id] = nil
             devices[index].handoff = nil
             return .paired(token: add(named: deviceName))
@@ -240,20 +332,26 @@ final class WebSharing {
 
         if let current = pairing, current.expires <= Date() { pairing = nil }
         guard var current = pairing else {
-            return .refused("No code is waiting on the Mac. Ask for a new one in Settings › Devices.")
+            return .refused("No code is waiting. \(askForAnother)")
         }
-        guard !code.isEmpty, code == current.secret || code == current.digits else {
+        guard !code.isEmpty, DeviceLedger.hash(code) == DeviceLedger.hash(current.secret) || code == current.digits else {
             // Six digits are a million guesses; five are allowed. Only
             // something that could have been a guess at them is counted: a
             // Home Screen icon presenting the long code it was made with,
             // long after that code was spent, is not somebody guessing — and
             // would otherwise use up the five on every launch.
             guard code.count <= 8 else { return .refused("That code has already been used.") }
-            current.misses += 1
-            pairing = current.misses >= 5 ? nil : current
-            return .refused(current.misses >= 5
-                ? "Too many wrong codes. Ask the Mac for a new one."
-                : "That is not the code the Mac is showing.")
+            // The digits are what can be guessed, so they are what goes. The
+            // link stays good: on the internet anybody can use up five tries,
+            // and that must not be a way of keeping the owner out.
+            if current.digits != nil {
+                current.misses += 1
+                if current.misses >= 5 { current.digits = nil }
+                pairing = current
+            }
+            return .refused(current.digits == nil
+                ? "Too many wrong codes, so the digits have stopped working. The link still does. \(askForAnother)"
+                : "That is not the code it is showing.")
         }
         // One code, one device.
         pairing = nil
@@ -261,18 +359,19 @@ final class WebSharing {
     }
 
     private func add(named deviceName: String) -> String {
-        let token = Self.randomToken(bytes: 32)
+        let token = DeviceLedger.randomToken(bytes: 32)
         let name = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
             .filter { !$0.isNewline }
         devices.append(Device(
             id: UUID().uuidString,
             name: name.isEmpty ? "Browser" : String(name.prefix(40)),
-            hash: Self.hash(token),
+            hash: DeviceLedger.hash(token),
             added: Date(),
             lastSeen: Date()
         ))
         reindex()
         save()
+        note("Added \(devices[devices.count - 1].name).")
         return token
     }
 
@@ -292,18 +391,20 @@ final class WebSharing {
     /// same code is handed back for as long as this run lasts, so reloading
     /// the page does not quietly kill the code an icon was just made with.
     func handoff(for device: Device) -> String? {
-        guard let index = devices.firstIndex(where: { $0.id == device.id }) else { return nil }
-        if let code = handoffCodes[device.id], devices[index].handoff == Self.hash(code) { return code }
-        let code = Self.randomToken(bytes: 24)
-        handoffCodes[device.id] = code
-        devices[index].handoff = Self.hash(code)
-        save()
-        return code
+        changing {
+            guard let index = devices.firstIndex(where: { $0.id == device.id }) else { return nil }
+            if let code = handoffCodes[device.id], devices[index].handoff == DeviceLedger.hash(code) { return code }
+            let code = DeviceLedger.randomToken(bytes: 24)
+            handoffCodes[device.id] = code
+            devices[index].handoff = DeviceLedger.hash(code)
+            save()
+            return code
+        }
     }
 
     /// Whether this is a handoff code that would still work.
     func isHandoff(_ code: String) -> Bool {
-        !code.isEmpty && devices.contains { $0.handoff == Self.hash(code) }
+        !code.isEmpty && devices.contains { $0.handoff == DeviceLedger.hash(code) }
     }
 
     func pairingLink(host: String, pairing: Pairing) -> String {
@@ -316,63 +417,18 @@ final class WebSharing {
     /// 400 days is as long as a browser will hold one, and opening the page
     /// starts it again. `HttpOnly` keeps it from scripts; `SameSite=Strict`
     /// keeps it off requests another site makes.
-    static func cookieHeader(_ token: String) -> String {
+    ///
+    /// `Secure` where the page is only ever on HTTPS. It cannot be said
+    /// otherwise: a browser throws away a cookie marked so that came over HTTP.
+    static func cookieHeader(_ token: String, secure: Bool = false) -> String {
         "Set-Cookie: \(cookieName)=\(token); Max-Age=34560000; Path=/; HttpOnly; SameSite=Strict"
+            + (secure ? "; Secure" : "")
     }
 
     // MARK: - Where this Mac is
 
     /// The names a device could use for this Mac, best first.
-    var addresses: [Address] {
-        var found: [Address] = []
-        var seen = Set<String>()
-        var list: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&list) == 0 else { return [] }
-        defer { freeifaddrs(list) }
-
-        var local: [Address] = []
-        var cursor = list
-        while let entry = cursor {
-            defer { cursor = entry.pointee.ifa_next }
-            let flags = Int32(entry.pointee.ifa_flags)
-            guard flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0,
-                  let address = entry.pointee.ifa_addr, address.pointee.sa_family == UInt8(AF_INET)
-            else { continue }
-            var name = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            guard getnameinfo(address, socklen_t(address.pointee.sa_len), &name, socklen_t(name.count),
-                              nil, 0, NI_NUMERICHOST) == 0 else { continue }
-            let host = String(cString: name)
-            guard seen.insert(host).inserted, !host.hasPrefix("169.254.") else { continue }
-
-            // 100.64.0.0/10 is the range Tailscale hands out. It is the one
-            // address that is the same at home and away, so it goes first.
-            let parts = host.split(separator: ".").compactMap { Int($0) }
-            if parts.count == 4, parts[0] == 100, (64...127).contains(parts[1]) {
-                found.append(Address(host: host, label: "Tailscale — works away from home"))
-            } else {
-                local.append(Address(host: host, label: "This network"))
-            }
-        }
-        if let name = SCDynamicStoreCopyLocalHostName(nil) as String?, !local.isEmpty {
-            found.append(Address(host: "\(name).local", label: "This network, by name"))
-        }
-        return found + local
-    }
-
-    // MARK: - Randomness
-
-    private static func randomToken(bytes count: Int) -> String {
-        var bytes = [UInt8](repeating: 0, count: count)
-        _ = SecRandomCopyBytes(kSecRandomDefault, count, &bytes)
-        return Data(bytes).base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-    }
-
-    private static func hash(_ token: String) -> String {
-        SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
-    }
+    var addresses: [Address] { LocalAddresses.all() }
 
     /// No dots: see `WebInterface.Key`.
     private enum Key {

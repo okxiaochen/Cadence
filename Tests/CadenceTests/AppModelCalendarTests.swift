@@ -11,7 +11,7 @@ final class AppModelCalendarTests: XCTestCase {
     private var model: AppModel!
     private var undo: UndoManager!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         database = try AppDatabase.inMemory()
         model = AppModel(database: database)
         undo = UndoManager()
@@ -19,7 +19,7 @@ final class AppModelCalendarTests: XCTestCase {
         model.undoManager = undo
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         model = nil
         database = nil
         undo = nil
@@ -77,7 +77,7 @@ final class AppModelCalendarTests: XCTestCase {
 
     // MARK: - Scheduling
 
-    func testSchedulingUsesTheEstimateForDuration() throws {
+    func testSchedulingUsesTheEstimateForDuration() async throws {
         let id = try makeTodo("Write docs", estimate: 90)
         schedule(todoID: id, at: start)
 
@@ -87,27 +87,27 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertEqual(created[0].durationMinutes, 90)
     }
 
-    func testSchedulingFallsBackToTheDefaultEstimate() throws {
+    func testSchedulingFallsBackToTheDefaultEstimate() async throws {
         let id = try makeTodo("No estimate")
         schedule(todoID: id, at: start)
         XCTAssertEqual(try blocks(forTask: id).first?.durationMinutes,
                        Preferences.shared.defaultEstimateMinutes)
     }
 
-    func testExplicitDurationWins() throws {
+    func testExplicitDurationWins() async throws {
         let id = try makeTodo("Write docs", estimate: 90)
         schedule(todoID: id, at: start, duration: 30)
         XCTAssertEqual(try blocks(forTask: id).first?.durationMinutes, 30)
     }
 
-    func testDroppingALegacyInboxTaskOntoTheGridTriagesIt() throws {
+    func testDroppingALegacyInboxTaskOntoTheGridTriagesIt() async throws {
         // Rows written before the Inbox was retired can still carry the status.
         let id = try makeTodo("Captured", status: .inbox)
         schedule(todoID: id, at: start)
         XCTAssertEqual(try todo(id)?.status, .todo)
     }
 
-    func testSchedulingDoesNotDisturbAnInProgressStatus() throws {
+    func testSchedulingDoesNotDisturbAnInProgressStatus() async throws {
         let id = try makeTodo("Working on it", status: .doing)
         schedule(todoID: id, at: start)
         XCTAssertEqual(try todo(id)?.status, .doing)
@@ -115,7 +115,7 @@ final class AppModelCalendarTests: XCTestCase {
 
     // MARK: - Moving and resizing
 
-    func testMovingABlockRewritesItsInterval() throws {
+    func testMovingABlockRewritesItsInterval() async throws {
         let id = try makeTodo("Move me", estimate: 60)
         let blockID = schedule(todoID: id, at: start)!
 
@@ -127,7 +127,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertEqual(stored.endAt, moved.end)
     }
 
-    func testResizingChangesOnlyTheEnd() throws {
+    func testResizingChangesOnlyTheEnd() async throws {
         let id = try makeTodo("Resize me", estimate: 60)
         let blockID = schedule(todoID: id, at: start)!
 
@@ -144,7 +144,7 @@ final class AppModelCalendarTests: XCTestCase {
 
     // MARK: - One task, one date
 
-    func testSchedulingAgainReplacesRatherThanAccumulates() throws {
+    func testSchedulingAgainReplacesRatherThanAccumulates() async throws {
         let id = try makeTodo("Move me", estimate: 45)
         schedule(todoID: id, at: start)
         schedule(todoID: id, at: start.addingTimeInterval(86_400))
@@ -154,13 +154,13 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertEqual(stored[0].startAt, start.addingTimeInterval(86_400))
     }
 
-    func testSchedulingSetsTheTaskDate() throws {
+    func testSchedulingSetsTheTaskDate() async throws {
         let id = try makeTodo("Schedule me")
         schedule(todoID: id, at: start)
         XCTAssertEqual(try todo(id)?.dueAt, start, "the date and the block are one thing")
     }
 
-    func testMovingABlockMovesTheTaskDate() throws {
+    func testMovingABlockMovesTheTaskDate() async throws {
         let id = try makeTodo("Move me", estimate: 60)
         let blockID = schedule(todoID: id, at: start)!
         let moved = start.addingTimeInterval(7200)
@@ -169,7 +169,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertEqual(try todo(id)?.dueAt, moved)
     }
 
-    func testUnschedulingKeepsTheDayButDropsTheTime() throws {
+    func testUnschedulingKeepsTheDayButDropsTheTime() async throws {
         let id = try makeTodo("Unschedule me")
         let blockID = schedule(todoID: id, at: start)!
 
@@ -183,7 +183,7 @@ final class AppModelCalendarTests: XCTestCase {
         )
     }
 
-    func testSettingADateWithATimeCreatesTheBlock() throws {
+    func testSettingADateWithATimeCreatesTheBlock() async throws {
         let id = try makeTodo("When", estimate: 30)
 
         undo.beginUndoGrouping()
@@ -196,7 +196,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertEqual(try todo(id)?.dueAt, start)
     }
 
-    func testSettingADateWithoutATimeIsAllDay() throws {
+    func testSettingADateWithoutATimeIsAllDay() async throws {
         let id = try makeTodo("All day")
         schedule(todoID: id, at: start)
 
@@ -208,7 +208,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertEqual(try todo(id)?.dueAt, Calendar.current.startOfDay(for: start))
     }
 
-    func testClearingTheDateRemovesTheBlockToo() throws {
+    func testClearingTheDateRemovesTheBlockToo() async throws {
         let id = try makeTodo("Clear me")
         schedule(todoID: id, at: start)
 
@@ -220,7 +220,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertNil(try todo(id)?.dueAt)
     }
 
-    func testUnschedulingRemovesTheBlockButKeepsTheTask() throws {
+    func testUnschedulingRemovesTheBlockButKeepsTheTask() async throws {
         let id = try makeTodo("Unschedule me")
         let blockID = schedule(todoID: id, at: start)!
 
@@ -233,7 +233,7 @@ final class AppModelCalendarTests: XCTestCase {
 
     // MARK: - Undo
 
-    func testUndoRevertsAMove() throws {
+    func testUndoRevertsAMove() async throws {
         let id = try makeTodo("Move me", estimate: 60)
         let blockID = schedule(todoID: id, at: start)!
 
@@ -243,7 +243,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertEqual(try blocks(forTask: id)[0].startAt, start)
     }
 
-    func testUndoRestoresAnUnscheduledBlock() throws {
+    func testUndoRestoresAnUnscheduledBlock() async throws {
         let id = try makeTodo("Bring it back", estimate: 60)
         let blockID = schedule(todoID: id, at: start)!
 
@@ -258,7 +258,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertEqual(restored[0].startAt, start)
     }
 
-    func testUndoRemovesANewlyScheduledBlock() throws {
+    func testUndoRemovesANewlyScheduledBlock() async throws {
         let id = try makeTodo("Scheduled by mistake")
         schedule(todoID: id, at: start)
         XCTAssertEqual(try blocks(forTask: id).count, 1)
@@ -267,7 +267,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertTrue(try blocks(forTask: id).isEmpty)
     }
 
-    func testRedoReappliesTheMove() throws {
+    func testRedoReappliesTheMove() async throws {
         let id = try makeTodo("Move me", estimate: 60)
         let blockID = schedule(todoID: id, at: start)!
         let moved = start.addingTimeInterval(7200)
@@ -282,7 +282,7 @@ final class AppModelCalendarTests: XCTestCase {
 
     // MARK: - Navigation and conflicts
 
-    func testNavigationStepsByTheVisibleSpan() {
+    func testNavigationStepsByTheVisibleSpan() async {
         model.calendarScale = .week
         let before = model.visibleDays
         model.stepCalendar(by: 1)
@@ -298,7 +298,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertTrue(model.visibleDays.contains { Calendar.current.isDateInToday($0) })
     }
 
-    func testVisibleRangeCoversEveryVisibleDay() {
+    func testVisibleRangeCoversEveryVisibleDay() async {
         model.calendarScale = .threeDay
         let range = model.visibleRange
         XCTAssertEqual(range.duration, 3 * 86_400, accuracy: 3600)  // DST tolerance
@@ -307,14 +307,14 @@ final class AppModelCalendarTests: XCTestCase {
         }
     }
 
-    func testConflictIntervalsExcludeTheBlockBeingDragged() throws {
+    func testConflictIntervalsExcludeTheBlockBeingDragged() async throws {
         let first = try makeTodo("First", estimate: 60)
         let second = try makeTodo("Second", estimate: 60)
         let firstBlock = schedule(todoID: first, at: start)!
         schedule(todoID: second, at: start.addingTimeInterval(1800))
 
         // Populate the in-memory cache the way the observation would.
-        model.scheduledBlocks = try database.writer.read { db in
+        model.scheduledBlocks = try await database.writer.read { db in
             try TodoRepository.scheduledBlocks(
                 db,
                 in: DateInterval(start: start.addingTimeInterval(-86_400), duration: 3 * 86_400)
@@ -332,7 +332,7 @@ final class AppModelCalendarTests: XCTestCase {
 
     // MARK: - Duration
 
-    func testSettingDurationKeepsTheStart() throws {
+    func testSettingDurationKeepsTheStart() async throws {
         let id = try makeTodo("Stretch me", estimate: 30)
         let blockID = schedule(todoID: id, at: start)!
 
@@ -345,7 +345,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertEqual(stored.durationMinutes, 90)
     }
 
-    func testDurationIsClampedToTheEndOfTheDay() throws {
+    func testDurationIsClampedToTheEndOfTheDay() async throws {
         let id = try makeTodo("Late one")
         let lateStart = Calendar.current.date(
             bySettingHour: 23, minute: 0, second: 0, of: start
@@ -363,7 +363,7 @@ final class AppModelCalendarTests: XCTestCase {
 
     // MARK: - Moving between days
 
-    func testDroppingOnADayKeepsTheTimeOfDay() throws {
+    func testDroppingOnADayKeepsTheTimeOfDay() async throws {
         let id = try makeTodo("Standup", estimate: 30)
         let tenAM = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: start)!
         schedule(todoID: id, at: tenAM)
@@ -380,7 +380,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertTrue(Calendar.current.isDate(moved.startAt, inSameDayAs: threeDaysOn))
     }
 
-    func testDroppingAnAllDayTaskOnADayStaysAllDay() throws {
+    func testDroppingAnAllDayTaskOnADayStaysAllDay() async throws {
         let id = try makeTodo("All day")
         undo.beginUndoGrouping()
         model.setWhen(start, includesTime: false, for: [id])
@@ -397,13 +397,13 @@ final class AppModelCalendarTests: XCTestCase {
 
     // MARK: - Estimate and duration are one value
 
-    func testSchedulingSetsTheEstimateFromTheBlock() throws {
+    func testSchedulingSetsTheEstimateFromTheBlock() async throws {
         let id = try makeTodo("No estimate yet")
         schedule(todoID: id, at: start, duration: 45)
         XCTAssertEqual(try todo(id)?.estimateMinutes, 45)
     }
 
-    func testResizingABlockChangesTheEstimate() throws {
+    func testResizingABlockChangesTheEstimate() async throws {
         let id = try makeTodo("Grow me", estimate: 30)
         let blockID = schedule(todoID: id, at: start)!
 
@@ -415,7 +415,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertEqual(try todo(id)?.estimateMinutes, 90, "dragging longer means it takes longer")
     }
 
-    func testChangingTheEstimateResizesTheBlock() throws {
+    func testChangingTheEstimateResizesTheBlock() async throws {
         let id = try makeTodo("Stretch me", estimate: 30)
         schedule(todoID: id, at: start)
 
@@ -428,7 +428,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertEqual(block.startAt, start, "the start is held; the end moves")
     }
 
-    func testTheEstimateOfAnUnscheduledTaskIsJustANumber() throws {
+    func testTheEstimateOfAnUnscheduledTaskIsJustANumber() async throws {
         let id = try makeTodo("Not scheduled")
 
         undo.beginUndoGrouping()
@@ -439,7 +439,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertTrue(try blocks(forTask: id).isEmpty)
     }
 
-    func testAnEstimateCannotPushABlockPastMidnight() throws {
+    func testAnEstimateCannotPushABlockPastMidnight() async throws {
         let id = try makeTodo("Late")
         let late = Calendar.current.date(bySettingHour: 23, minute: 0, second: 0, of: start)!
         schedule(todoID: id, at: late, duration: 30)
@@ -454,7 +454,7 @@ final class AppModelCalendarTests: XCTestCase {
 
     // MARK: - Snooze
 
-    func testSnoozeMovesTheBlockKeepingItsLength() throws {
+    func testSnoozeMovesTheBlockKeepingItsLength() async throws {
         let id = try makeTodo("Later", estimate: 30)
         schedule(todoID: id, at: start)
 
@@ -467,7 +467,7 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertEqual(block.durationMinutes, 30)
     }
 
-    func testSnoozeRefusesToPushABlockPastMidnight() throws {
+    func testSnoozeRefusesToPushABlockPastMidnight() async throws {
         let id = try makeTodo("Nearly midnight")
         let late = Calendar.current.date(bySettingHour: 23, minute: 45, second: 0, of: start)!
         schedule(todoID: id, at: late, duration: 15)
@@ -490,7 +490,7 @@ final class AppModelCalendarTests: XCTestCase {
         return model.createTodo(title: title, dueAt: dueAt)
     }
 
-    func testANewTaskInheritsTheDayFromTheListYouAreLookingAt() throws {
+    func testANewTaskInheritsTheDayFromTheListYouAreLookingAt() async throws {
         model.query.selection = .smart(.today)
         let id = try XCTUnwrap(create("From Today"))
         XCTAssertEqual(
@@ -499,7 +499,7 @@ final class AppModelCalendarTests: XCTestCase {
         )
     }
 
-    func testUpcomingFilesNewWorkForTomorrow() throws {
+    func testUpcomingFilesNewWorkForTomorrow() async throws {
         model.query.selection = .smart(.upcoming)
         let id = try XCTUnwrap(create("From Upcoming"))
         let tomorrow = Calendar.current.date(
@@ -508,13 +508,13 @@ final class AppModelCalendarTests: XCTestCase {
         XCTAssertEqual(try todo(id)?.dueAt, tomorrow)
     }
 
-    func testAListThatIsNotADayLeavesTheDateAlone() throws {
+    func testAListThatIsNotADayLeavesTheDateAlone() async throws {
         model.query.selection = .smart(.anytime)
         let id = try XCTUnwrap(create("Undated"))
         XCTAssertNil(try todo(id)?.dueAt, "a project or Anytime says nothing about when")
     }
 
-    func testATypedDateBeatsTheList() throws {
+    func testATypedDateBeatsTheList() async throws {
         model.query.selection = .smart(.today)
         let explicit = Calendar.current.date(byAdding: .day, value: 5, to: start)!
         let id = try XCTUnwrap(create("Explicit", dueAt: explicit))

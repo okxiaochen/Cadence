@@ -254,7 +254,12 @@ final class AppModel {
     func resumeExternalChangeWatch() { externalChanges?.resume() }
     func suspendExternalChangeWatch() { externalChanges?.suspend() }
 
+    /// Told when something outside this process has written: the observations
+    /// anybody else holds went stale with ours.
+    @ObservationIgnored var onExternalChange: [() -> Void] = []
+
     func reloadFromDisk() {
+        defer { onExternalChange.forEach { $0() } }
         restartListObservation()
         startCatalogObservation()
         restartCalendarObservation()

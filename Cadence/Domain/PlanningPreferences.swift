@@ -51,6 +51,24 @@ struct PlanningPreferences: Equatable {
 }
 
 extension UserDefaults {
+    /// The app's own settings. On a Mac those are the app's `standard`; a
+    /// server has no bundle to have any, so `cadence serve` keeps them where
+    /// `cadence config` looks.
+    static var forCadence: UserDefaults {
+        #if os(macOS)
+        .standard
+        #else
+        serverDefaults
+        #endif
+    }
+
+    #if !os(macOS)
+    private static let serverDefaults: UserDefaults = {
+        let override = ProcessInfo.processInfo.environment["CADENCE_DEFAULTS_SUITE"] ?? ""
+        return UserDefaults(suiteName: override.isEmpty ? PlanningPreferences.suiteName : override) ?? .standard
+    }()
+    #endif
+
     func planningInt(_ key: String, _ fallback: Int) -> Int {
         object(forKey: key) == nil ? fallback : integer(forKey: key)
     }

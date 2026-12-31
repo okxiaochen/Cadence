@@ -7,7 +7,7 @@ import Observation
 @MainActor
 @Observable
 final class Preferences {
-    static let shared = Preferences()
+    static let shared = Preferences(defaults: .forCadence)
 
     private let defaults: UserDefaults
 
@@ -106,7 +106,9 @@ final class Preferences {
     var appAppearance: AppAppearance {
         didSet {
             defaults.set(appAppearance.rawValue, forKey: Key.appearance)
+            #if canImport(AppKit)
             appAppearance.apply()
+            #endif
         }
     }
 

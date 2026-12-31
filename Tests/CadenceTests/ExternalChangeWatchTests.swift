@@ -12,14 +12,14 @@ final class ExternalChangeWatchTests: XCTestCase {
     private var folder: URL!
     private var path: String!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         folder = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("cadence-watch-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         path = folder.appendingPathComponent("test.sqlite").path
     }
 
-    override func tearDownWithError() throws {
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -29,14 +29,14 @@ final class ExternalChangeWatchTests: XCTestCase {
         return try AppDatabase(DatabasePool(path: path, configuration: config))
     }
 
-    func testAWriteFromAnotherConnectionIsNoticed() throws {
+    func testAWriteFromAnotherConnectionIsNoticed() async throws {
         let mine = try open()
         let theirs = try open()
 
         var fired = 0
         let watch = ExternalChangeWatch(database: mine) { fired += 1 }
 
-        try theirs.writer.write { db in
+        try await theirs.writer.write { db in
             _ = try TodoRepository.insert(db, Todo(title: "Filed from a command"))
         }
 
@@ -49,7 +49,7 @@ final class ExternalChangeWatchTests: XCTestCase {
     /// Asserted rather than merely tolerated: the two attempts at filtering
     /// them both broke something worse — see the type's own notes — so this is
     /// the behaviour, not an accident waiting to be tidied up.
-    func testOurOwnWritesComeBackToo() throws {
+    func testOurOwnWritesComeBackToo() async throws {
         let mine = try open()
 
         var fired = 0
@@ -57,7 +57,7 @@ final class ExternalChangeWatchTests: XCTestCase {
         watch.resume()
         fired = 0
 
-        try mine.writer.write { db in
+        try await mine.writer.write { db in
             _ = try TodoRepository.insert(db, Todo(title: "Typed in the app"))
         }
 
@@ -65,10 +65,10 @@ final class ExternalChangeWatchTests: XCTestCase {
         XCTAssertEqual(fired, 1)
     }
 
-    func testNothingChangingReportsNothing() throws {
+    func testNothingChangingReportsNothing() async throws {
         let mine = try open()
         let theirs = try open()
-        try theirs.writer.write { db in
+        try await theirs.writer.write { db in
             _ = try TodoRepository.insert(db, Todo(title: "Before"))
         }
 
@@ -84,7 +84,7 @@ final class ExternalChangeWatchTests: XCTestCase {
     /// The case that must never regress: an external write is still noticed
     /// when the app wrote in the same window. Filtering local writes out by
     /// counting them made this fail — it skipped the reload entirely.
-    func testAMixOfLocalAndExternalWritesReloads() throws {
+    func testAMixOfLocalAndExternalWritesReloads() async throws {
         let mine = try open()
         let theirs = try open()
 
@@ -93,10 +93,10 @@ final class ExternalChangeWatchTests: XCTestCase {
         watch.resume()
         fired = 0
 
-        try mine.writer.write { db in
+        try await mine.writer.write { db in
             _ = try TodoRepository.insert(db, Todo(title: "Typed in the app"))
         }
-        try theirs.writer.write { db in
+        try await theirs.writer.write { db in
             _ = try TodoRepository.insert(db, Todo(title: "Filed from a command"))
         }
 
@@ -107,7 +107,7 @@ final class ExternalChangeWatchTests: XCTestCase {
     /// Suspending is a slower cadence, not a stop. The menu bar's count is
     /// visible with the app behind everything else, and a status item quietly
     /// reporting yesterday's number is the failure the watch exists to prevent.
-    func testSuspendingStillNoticesChanges() throws {
+    func testSuspendingStillNoticesChanges() async throws {
         let mine = try open()
         let theirs = try open()
 
@@ -116,7 +116,7 @@ final class ExternalChangeWatchTests: XCTestCase {
         watch.resume()
         fired = 0
 
-        try theirs.writer.write { db in
+        try await theirs.writer.write { db in
             _ = try TodoRepository.insert(db, Todo(title: "While in the background"))
         }
         watch.suspend()

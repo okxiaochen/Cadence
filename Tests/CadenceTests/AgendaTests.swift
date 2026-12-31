@@ -308,7 +308,7 @@ final class AgendaTests: XCTestCase {
     }
 
     @MainActor
-    func testTheBadgeCountsOverdueWhileTheSectionIsShown() throws {
+    func testTheBadgeCountsOverdueWhileTheSectionIsShown() async throws {
         let model = try model(yesterdayAndAhead)
         XCTAssertEqual(
             model.todayRemainingCount(includingOverdue: true, now: now, calendar: calendar),
@@ -317,7 +317,7 @@ final class AgendaTests: XCTestCase {
     }
 
     @MainActor
-    func testCollapsingOverdueTakesItOutOfTheBadgeToo() throws {
+    func testCollapsingOverdueTakesItOutOfTheBadgeToo() async throws {
         // Putting the section away has to put its number away, or the badge
         // goes on reporting exactly what you just chose not to look at.
         let model = try model(yesterdayAndAhead)
@@ -328,7 +328,7 @@ final class AgendaTests: XCTestCase {
     }
 
     @MainActor
-    func testTheBadgeEmptiesWhenEverythingLeftIsOverdueAndCollapsed() throws {
+    func testTheBadgeEmptiesWhenEverythingLeftIsOverdueAndCollapsed() async throws {
         let model = try model(
             AgendaBuilder.items(
                 blocks: [block("Yesterday", day: 4, from: 9, to: 10)],

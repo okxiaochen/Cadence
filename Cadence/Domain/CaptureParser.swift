@@ -316,15 +316,15 @@ enum Format {
     }
 
     static func date(_ date: Date) -> String {
-        date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        date.formatted(.dateTime.locale(Region.locale).weekday(.abbreviated).month(.abbreviated).day())
     }
 
     static func dateTime(_ date: Date) -> String {
-        date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+        date.formatted(.dateTime.locale(Region.locale).weekday(.abbreviated).month(.abbreviated).day().hour().minute())
     }
 
     static func time(_ date: Date) -> String {
-        date.formatted(.dateTime.hour().minute())
+        date.formatted(.dateTime.locale(Region.locale).hour().minute())
     }
 
     /// How long ago something happened, in whole days: "today", "yesterday",
@@ -372,7 +372,7 @@ enum Format {
         case 0: return DueLabel(text: "Today", tone: .neutral)
         case 1: return DueLabel(text: "Tomorrow", tone: .neutral)
         case 2...6: return DueLabel(
-            text: date.formatted(.dateTime.weekday(.wide)), tone: .neutral)
+            text: date.formatted(.dateTime.locale(Region.locale).weekday(.wide)), tone: .neutral)
         case 7...: return DueLabel(text: Self.date(date), tone: .neutral)
         case -1: return DueLabel(text: "Yesterday", tone: .late)
         case (-6)...(-2): return DueLabel(text: "\(-days)d overdue", tone: .late)

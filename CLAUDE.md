@@ -588,9 +588,18 @@ Three things that cost an evening:
 The page keeps **layout, sidebar and widths on the device** when it is not on
 this Mac (`C.remote`, `C.keepArrangement`): an iPad switching to the calendar
 must not rearrange the window at home. Everything else about the view — which
-list, the selection, the open task, the week on the grid — is still the one
-`AppModel`'s, so a device and the window follow each other. That is a known
-gap, not a decision; closing it means view state per caller.
+list, the selection, the open task, the week on the grid — is, from a Mac, still
+the one `AppModel`'s, so a device and the window follow each other. From a
+server each device has an `AppModel` and a `WebBridge` of its own on the one
+database (`WebSharing.bridge(for:)`, eight at most), and with them its own undo.
+`version` counts from the time of day so that a page left open on a view that has
+been let go is behind the one that replaces it.
+
+**A phone** is the same page with `.phone` on the root (`C.phone`: under 560pt,
+never the app's window): list *or* calendar, the sidebar and an open task each
+over the whole of it, and bigger type and targets. Everything about it is in the
+last section of `app.css`. It opens the calendar on three days, but only where
+its view is its own — on a Mac's that would turn the window's page.
 
 A browser no longer polls. `GET /api/version?after=N` is held until there is a
 version past N or 25 seconds pass, so a change on the Mac is on the device at
@@ -723,6 +732,88 @@ What a script still cannot tell you: anything about a real finger on a real
 iPad, how a drag *feels*, a Chinese input
 method, VoiceOver, and dragging the window by its header. Say so rather than
 implying it.
+
+## The server, and keeping two copies the same
+
+Where the tasks are kept is the user's choice (Settings › Storage), and **this
+Mac alone is the default**. The other choice is a Linux server: `cadence serve`,
+built from `Package.swift`, which compiles *the same files* as the app —
+`AppModel`, `WebBridge`, `WebServer`, the page. What only a Mac has is stood in
+for by name in `Server/LinuxPlatform.swift`, so there is no second version of
+the model. How to run one is `docs/server.md`.
+
+**A Mac that uses a server still has every task in its own database**, and
+everything in the app reads and writes that. `SyncEngine` carries changes both
+ways and nothing else knows it is there. That is why the menu bar, Reminders
+and the `cadence` command work offline, and why leaving a server moves nothing.
+Asking the server for each thing instead was the obvious design and would have
+cost all of that.
+
+- `SyncLog` (`v16_sync`) is **triggers**, because the app and the command are
+  two processes and only the database sees both. One row per row, holding when
+  it last changed. `externalEventID` is left out: it is this Mac's calendar's.
+  A new column on a synced table has to be added to `SyncLog.tables` *and* the
+  update trigger remade in a new migration, or it silently does not travel.
+- The later change stands, row by row. `changedAt` is never less than one more
+  than what it replaces, so an edit to something you can see beats it whatever
+  two clocks say.
+- Rows are not independent, so `SyncMerge.settle` puts right what two correct
+  copies add up to: two blocks on one task, two tags with one name, a subtask
+  of something deleted (kept, and moved out from under). It decides from what
+  is in the rows and never from which copy it is, or the two would each repair
+  it differently for ever. What it changes is an ordinary change and travels.
+- Anything `apply` stores *differently from what was sent* must be logged as
+  news (`Outcome.altered`, `.elsewhere`), or the copies differ and neither
+  knows. `testCopiesAgreeWhateverHappened` found that on its first run; after
+  touching any of this, run it with `CADENCE_SYNC_SEEDS=400`.
+
+**On a server nobody is trusted for being on the same machine.** On a Mac
+loopback is the person at the keyboard; a development box has other people on
+it, and an SSH tunnel makes everybody arrive over loopback. So
+`Reach.server` has `trustsLoopback: false`, files are made `0600` (`umask` in
+`main.swift`), and it listens on loopback unless told otherwise.
+
+**It may be on the open internet** (`--address https://…`, which is how it runs on
+Fly). Then anybody can ask, so what a stranger can make it do is bounded: 16 KB of
+head, 8 KB of body, a connection read 64 KB at a time and only as fast as it is
+dealt with, 128 callers who have not finished asking. Five wrong guesses end the
+six digits but **not the link**, or guessing would be a way to keep the owner out.
+The page has a `Content-Security-Policy`: no inline handlers, nothing loaded from
+elsewhere. `scripts/public-test.py` attacks the image that ships; run it after
+touching `WebServer` or `WebSharing`, and with an address against a live one,
+where it only asks.
+
+A server is in UTC and "tomorrow at two" is not. The Mac sends its time zone,
+locale and accent colour with each exchange; `ServerPerson` keeps them and
+starts the process again when they change, because formatters made in the old
+zone are all over the program. The command adopts them too.
+
+```sh
+scripts/server-dev.sh            # the shipping image, on made-up tasks, :8792
+scripts/server-dev.sh test       # every page check, against it
+scripts/sync-test.py             # the scratch app and that server, connection cut
+scripts/public-test.py           # what a stranger on the internet gets, from the Fly image
+```
+
+Traps:
+
+- **swift-corelibs-xctest cannot run a synchronous `@MainActor` test** — it
+  dies casting the method before the first one starts. Tests in a `@MainActor`
+  class are `async`, and so are `setUp` and `tearDown`.
+- **Linux sends no `UserDefaults.didChangeNotification`** and writes settings
+  out when asked: say what changed, and `synchronize()` before exiting.
+- **Foundation on Linux says `en_001` whatever `LANG` is**, which writes
+  "7 Aug". Anything shown to a person goes through `Region.locale`.
+- **The test host opens the app's database.** It is in memory under XCTest now
+  (`AppDatabase.onDisk`); before that, a test run would have put an unreleased
+  migration on somebody's real tasks.
+- Swift 6.1's `libswiftObservation.so` does not link (`swift::threading::fatal`),
+  and its static Foundation does not either. 6.2 does both.
+- **A server that goes away does not always hang up.** Through OrbStack's proxy,
+  now and then, and always when a machine loses its power, the Mac's listening
+  connection stays open to nobody. Only the timeouts in `SyncEngine` notice, so
+  it can take 47 seconds. `sync-test.py` freezes the server to check it.
+- `plutil -insert` rewrites `Info.plist` without its comments. Edit it by hand.
 
 ## Checking how it looks
 

@@ -1,4 +1,7 @@
+import Foundation
+#if canImport(AppKit)
 import AppKit
+#endif
 
 /// The page over HTTP: in a browser on this Mac, and — when asked — on the
 /// other devices its owner has added.
@@ -22,7 +25,28 @@ import AppKit
 /// without one.
 @MainActor
 final class WebServer {
-    enum Reach { case thisMac, network }
+    /// Who can get as far as asking, and who is let in without a cookie.
+    struct Reach {
+        /// Listening on every address, or on this machine's own alone.
+        var beyondLoopback: Bool
+        /// Whether being on this machine is enough. True of somebody's Mac;
+        /// not of a server, which other people may have accounts on.
+        var trustsLoopback: Bool
+        /// Whether a device that has been added is let in at all.
+        var admitsDevices: Bool
+        /// `https://…` when this is on the internet, with something in front
+        /// that does the encrypting. A page made anywhere else is then not
+        /// ours, and a browser is told never to come any other way.
+        var address: String?
+
+        static let thisMac = Reach(beyondLoopback: false, trustsLoopback: true, admitsDevices: false)
+        static let network = Reach(beyondLoopback: true, trustsLoopback: true, admitsDevices: true)
+        /// Behind an SSH tunnel everything arrives over loopback, so that is
+        /// the one address it needs — and the one it must not wave through.
+        static func server(beyondLoopback: Bool, address: String? = nil) -> Reach {
+            Reach(beyondLoopback: beyondLoopback, trustsLoopback: false, admitsDevices: true, address: address)
+        }
+    }
 
     #if DEBUG
     typealias Evaluate = (_ source: String, _ reply: @escaping (String) -> Void) -> Void
@@ -42,6 +66,19 @@ final class WebServer {
     private var waiting: [Waiter] = []
     private var waitSerial = 0
 
+    /// Callers who have not finished asking, oldest first.
+    private var arriving: [Link] = []
+
+    /// What a stranger may make this keep in memory. The limits are for
+    /// somebody nobody has added; a Mac handing over all its tasks is known
+    /// by its cookie before the first of them is read.
+    private enum Limit {
+        static let head = 16 << 10
+        static let strangersBody = 8 << 10
+        static let body = 32 << 20
+        static let arriving = 128
+    }
+
     struct Failure: LocalizedError {
         var errorDescription: String?
     }
@@ -59,29 +96,43 @@ final class WebServer {
         // This Mac only is not "unanswered from outside": it is not listening
         // there. Otherwise both families at once, because a `.local` name is
         // as likely to be looked up as IPv6 as not.
-        let family = reach == .thisMac ? AF_INET : AF_INET6
-        let descriptor = socket(family, SOCK_STREAM, 0)
+        #if canImport(Glibc)
+        let stream = Int32(SOCK_STREAM.rawValue)
+        #else
+        let stream = SOCK_STREAM
+        #endif
+        var family = reach.beyondLoopback ? AF_INET6 : AF_INET
+        var descriptor = socket(family, stream, 0)
+        if descriptor < 0, family == AF_INET6 {
+            // A container with IPv6 switched off has no such family at all.
+            family = AF_INET
+            descriptor = socket(family, stream, 0)
+        }
         guard descriptor >= 0 else { throw Failure(errorDescription: String(cString: strerror(errno))) }
 
         var yes: Int32 = 1
         var no: Int32 = 0
         setsockopt(descriptor, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
         let bound: Int32
-        if reach == .thisMac {
+        if family == AF_INET {
             var address = sockaddr_in()
+            #if canImport(Darwin)
             address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            #endif
             address.sin_family = sa_family_t(AF_INET)
             address.sin_port = port.bigEndian
-            address.sin_addr.s_addr = inet_addr("127.0.0.1")
+            address.sin_addr.s_addr = inet_addr(reach.beyondLoopback ? "0.0.0.0" : "127.0.0.1")
             bound = withUnsafePointer(to: &address) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                     bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
                 }
             }
         } else {
-            setsockopt(descriptor, IPPROTO_IPV6, IPV6_V6ONLY, &no, socklen_t(MemoryLayout<Int32>.size))
+            setsockopt(descriptor, Int32(IPPROTO_IPV6), IPV6_V6ONLY, &no, socklen_t(MemoryLayout<Int32>.size))
             var address = sockaddr_in6()
+            #if canImport(Darwin)
             address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+            #endif
             address.sin6_family = sa_family_t(AF_INET6)
             address.sin6_port = port.bigEndian
             address.sin6_addr = in6addr_any
@@ -98,32 +149,48 @@ final class WebServer {
         }
         _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)
 
-        source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: .main)
+        let listener = descriptor
+        source = DispatchSource.makeReadSource(fileDescriptor: listener, queue: .main)
         source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.acceptAll(from: descriptor) }
+            MainActor.assumeIsolated { self?.acceptAll(from: listener) }
         }
-        source.setCancelHandler { close(descriptor) }
+        source.setCancelHandler { close(listener) }
         source.resume()
+        // Not handed to anything this process starts, nor to itself when it
+        // starts again: the port would still be taken.
+        _ = fcntl(listener, F_SETFD, FD_CLOEXEC)
     }
 
     func stop() {
         // Left in place, the monitor of a listener that has been replaced
         // goes on taking the events its successor is waiting for — and every
         // action after the setting was changed was never answered.
+        #if canImport(AppKit)
         if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
         eventMonitor = nil
+        #endif
         source.cancel()
         waiting.forEach { $0.link.close() }
         waiting = []
+        arriving.forEach { $0.close() }
+        arriving = []
     }
 
     /// The state has been rebuilt: everybody waiting on it hears now.
-    func stateChanged() {
+    func stateChanged(_ bridge: WebBridge) {
         guard !waiting.isEmpty else { return }
-        let version = sharing.bridge.version
-        let ready = waiting.filter { version > $0.after }
-        waiting.removeAll { version > $0.after }
+        let version = bridge.version
+        let ready = waiting.filter { $0.bridge === bridge && version > $0.after }
+        waiting.removeAll { $0.bridge === bridge && version > $0.after }
         ready.forEach { Self.send(on: $0.link, "200 OK", "application/json", Data("{\"version\":\(version)}".utf8)) }
+    }
+
+    /// The tasks have changed: every Mac that keeps a copy hears now.
+    func syncChanged() {
+        guard let seq = sharing.sync?.seq else { return }
+        let ready = waiting.filter { $0.bridge == nil && seq > Int64($0.after) }
+        waiting.removeAll { $0.bridge == nil && seq > Int64($0.after) }
+        ready.forEach { Self.send(on: $0.link, "200 OK", "application/json", Data("{\"seq\":\(seq)}".utf8)) }
     }
 
     // MARK: - Connections
@@ -133,12 +200,18 @@ final class WebServer {
         let io: DispatchIO
         let cameOverLoopback: Bool
         var buffer = Data()
+        /// The request without its body, once that much has arrived.
+        var head: Request?
+        /// How much of a body to keep, decided once the head is here.
+        var limit = 0
+        /// How much has been read and thrown away.
+        var skipped = 0
         var asked = false
         var isOpen = true
 
         init(descriptor: Int32, cameOverLoopback: Bool) {
             self.cameOverLoopback = cameOverLoopback
-            io = DispatchIO(type: .stream, fileDescriptor: descriptor, queue: .main) { _ in Darwin.close(descriptor) }
+            io = DispatchIO(type: .stream, fileDescriptor: descriptor, queue: .main) { _ in closeSocket(descriptor) }
             io.setLimit(lowWater: 1)
         }
 
@@ -161,38 +234,100 @@ final class WebServer {
             // Without this, a caller that hangs up before its answer is
             // written ends the whole app: writing to a closed socket is a
             // signal, and the default thing to do with that signal is die.
+            // Linux has no such option on a socket; `cadence serve` ignores
+            // the signal for the whole process instead.
+            #if canImport(Darwin)
             var yes: Int32 = 1
             setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
+            #endif
             _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)
+
+            _ = fcntl(descriptor, F_SETFD, FD_CLOEXEC)
 
             let link = Link(descriptor: descriptor, cameOverLoopback: Self.isLoopback(storage))
             // A request that never finishes arriving is not kept company.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
                 if !link.asked { link.close() }
+                self?.arriving.removeAll { !$0.isOpen || $0.asked }
             }
-            link.io.read(offset: 0, length: Int.max, queue: .main) { [weak self] done, data, error in
-                MainActor.assumeIsolated {
-                    guard let self, link.isOpen else { return }
-                    if !link.asked {
-                        if let data, !data.isEmpty { link.buffer.append(contentsOf: data) }
-                        if let request = Request(link.buffer) {
-                            link.asked = true
-                            link.buffer = Data()
-                            self.respond(to: request, on: link)
-                        } else if link.buffer.count > 8 << 20 {
-                            return link.close()
-                        }
-                    }
-                    // Hung up — before asking, or while waiting to be told
-                    // of a change.
-                    if done, error != 0 || (data?.isEmpty ?? true) {
-                        let wasWaiting = self.waiting.contains { $0.link === link }
-                        self.waiting.removeAll { $0.link === link }
-                        if wasWaiting || !link.asked || error != 0 { link.close() }
-                    }
+            // Nor are very many of them at once. The oldest goes, because it
+            // is the one that has had longest to say something.
+            arriving.removeAll { !$0.isOpen || $0.asked }
+            arriving.append(link)
+            if arriving.count > Limit.arriving { arriving.removeFirst().close() }
+            read(link)
+        }
+    }
+
+    /// A piece at a time, and the next one asked for when this one has been
+    /// dealt with. Asked for everything at once, `DispatchIO` reads as fast as
+    /// it is sent to and leaves it in a queue: twenty callers with 20 MB each
+    /// had 200 MB in there, on a machine with 256, all of it to be refused.
+    private func read(_ link: Link) {
+        let piece = 64 << 10
+        var got = 0
+        link.io.read(offset: 0, length: piece, queue: .main) { [weak self] done, data, error in
+            MainActor.assumeIsolated {
+                guard let self, link.isOpen else { return }
+                got += data?.count ?? 0
+                if !link.asked {
+                    if let data, !data.isEmpty { link.buffer.append(contentsOf: data) }
+                    guard self.take(link) else { return link.close() }
                 }
+                guard done else { return }
+                if error == 0, got == piece { return self.read(link) }
+                // Hung up — before asking, or while waiting to be told of a
+                // change.
+                let wasWaiting = self.waiting.contains { $0.link === link }
+                self.waiting.removeAll { $0.link === link }
+                if wasWaiting || !link.asked || error != 0 { link.close() }
             }
         }
+    }
+
+    /// Reads as much of a request as has arrived, and answers it once it is
+    /// all there. False if it is not going to be.
+    private func take(_ link: Link) -> Bool {
+        if link.head == nil {
+            guard let end = link.buffer.range(of: Data("\r\n\r\n".utf8)) else { return link.buffer.count <= Limit.head }
+            guard end.lowerBound <= Limit.head, let head = Request(head: link.buffer[..<end.lowerBound]) else { return false }
+            guard head.length <= Limit.body else { return false }
+            link.head = head
+            link.buffer = Data(link.buffer[end.upperBound...])
+            let isMore = head.length > Limit.strangersBody
+            link.limit = isMore && isKnown(head, on: link) ? Limit.body : Limit.strangersBody
+        }
+        guard var request = link.head else { return false }
+        // More than a stranger may say. Heard out, so that a Mac that has been
+        // taken off the list reads why and not a connection cut short — but
+        // none of it is kept.
+        if request.length > link.limit {
+            link.skipped += link.buffer.count
+            link.buffer = Data()
+            guard link.skipped >= request.length else { return true }
+            link.asked = true
+            Self.send(on: link, "401 Unauthorized", "application/json", Data(Self.notAdded.utf8))
+            return true
+        }
+        guard link.buffer.count >= request.length else { return true }
+        request.body = Data(link.buffer.prefix(request.length))
+        link.asked = true
+        link.buffer = Data()
+        respond(to: request, on: link)
+        return true
+    }
+
+    private static let notAdded = "{\"ok\":false,\"error\":\"This device has not been added.\"}"
+
+    private func isLocal(_ request: Request, on link: Link) -> Bool {
+        let host = request.headers["host"] ?? ""
+        return reach.trustsLoopback && link.cameOverLoopback
+            && (host == "127.0.0.1:\(port)" || host == "localhost:\(port)")
+    }
+
+    private func isKnown(_ request: Request, on link: Link) -> Bool {
+        isLocal(request, on: link)
+            || request.cookie(WebSharing.cookieName).flatMap { sharing.device(holding: $0) } != nil
     }
 
     private static func isLoopback(_ storage: sockaddr_storage) -> Bool {
@@ -218,9 +353,11 @@ final class WebServer {
 
     private static func send(
         on link: Link,
-        _ status: String, _ type: String, _ body: Data, headers: [String] = []
+        _ status: String, _ type: String, _ body: Data, headers: [String] = [], allowsInlineScript: Bool = false
     ) {
         guard link.isOpen else { return }
+        // Somebody who asks and then does not listen is not waited for either.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { link.close() }
         var head = "HTTP/1.1 \(status)\r\n"
         head += "Content-Type: \(type)\r\n"
         head += "Content-Length: \(body.count)\r\n"
@@ -228,6 +365,14 @@ final class WebServer {
         head += "X-Content-Type-Options: nosniff\r\n"
         head += "X-Frame-Options: DENY\r\n"
         head += "Referrer-Policy: no-referrer\r\n"
+        head += "X-Robots-Tag: noindex\r\n"
+        // What a task says is escaped before it is drawn. This is for the day
+        // some of it is not: nothing but the page's own files runs or is sent
+        // anywhere. The pairing page has its script inside it, being the one
+        // file a stranger is given, and shows nothing anybody wrote.
+        head += "Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+            + "\(allowsInlineScript ? "script-src 'unsafe-inline'; " : "")"
+            + "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'\r\n"
         for header in headers { head += header + "\r\n" }
         head += "Connection: close\r\n\r\n"
         let bytes = Data(head.utf8) + body
@@ -240,8 +385,11 @@ final class WebServer {
     // MARK: - Requests
 
     private func respond(to request: Request, on link: Link) {
-        func send(_ status: String, _ type: String, _ body: Data, headers: [String] = []) {
-            Self.send(on: link, status, type, body, headers: headers)
+        func send(
+            _ status: String, _ type: String, _ body: Data, headers: [String] = [], allowsInlineScript: Bool = false
+        ) {
+            let always = reach.address == nil ? [] : ["Strict-Transport-Security: max-age=31536000"]
+            Self.send(on: link, status, type, body, headers: headers + always, allowsInlineScript: allowsInlineScript)
         }
         func json(_ text: String, status: String = "200 OK", headers: [String] = []) {
             send(status, "application/json", Data(text.utf8), headers: headers)
@@ -251,13 +399,13 @@ final class WebServer {
         }
 
         let host = request.headers["host"] ?? ""
-        let isLocal = link.cameOverLoopback
-            && (host == "127.0.0.1:\(port)" || host == "localhost:\(port)")
+        let isLocal = isLocal(request, on: link)
 
         // A browser says where a request was made from. One made from some
         // other page — a form on a site that guessed this address — is not
         // ours, cookie or no cookie.
-        if request.method != "GET", let origin = request.headers["origin"], origin != "http://\(host)" {
+        if request.method != "GET", let origin = request.headers["origin"],
+           origin != "https://\(host)", origin != "http://\(host)" || reach.address != nil {
             return json("{\"ok\":false,\"error\":\"Wrong origin.\"}", status: "403 Forbidden")
         }
 
@@ -277,8 +425,9 @@ final class WebServer {
         }
 
         var cookie: [String] = []
+        var device: WebSharing.Device?
         if !isLocal {
-            guard reach == .network else {
+            guard reach.admitsDevices else {
                 return json("{\"ok\":false,\"error\":\"Wrong host.\"}", status: "403 Forbidden")
             }
             sharing.heardFromAnotherDevice()
@@ -291,16 +440,20 @@ final class WebServer {
                 guard let page = WebAssets.file(at: "pair.html") else {
                     return send("404 Not Found", "text/plain", Data("Not found".utf8))
                 }
-                return send("200 OK", page.type, page.data)
+                // The page says where to ask for a code, and that is not the
+                // same place for both.
+                let html = String(decoding: page.data, as: UTF8.self)
+                    .replacingOccurrences(of: "<html ", with: reach.trustsLoopback ? "<html " : "<html data-home=\"server\" ")
+                return send("200 OK", page.type, Data(html.utf8), allowsInlineScript: true)
 
             case ("POST", "/pair"):
                 let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:]
                 let code = body["code"] as? String ?? ""
                 switch sharing.redeem(code: code, deviceName: body["name"] as? String ?? "") {
                 case .paired(let token):
-                    return json("{\"ok\":true}", headers: [WebSharing.cookieHeader(token)])
+                    return json("{\"ok\":true}", headers: [WebSharing.cookieHeader(token, secure: reach.address != nil)])
                 case .refused(let why):
-                    return json(WebHost.reply(error: why), status: "403 Forbidden")
+                    return json(WebReply.make(error: why), status: "403 Forbidden")
                 }
 
             default:
@@ -313,21 +466,24 @@ final class WebServer {
                 if request.method == "GET", request.path == "/" || request.path == "/index.html" {
                     return redirect("/pair")
                 }
-                return json("{\"ok\":false,\"error\":\"This device has not been added.\"}", status: "401 Unauthorized")
+                return json(Self.notAdded, status: "401 Unauthorized")
             }
             sharing.sawDevice(known)
+            device = known
             if request.method == "POST", request.path == "/api/handoff" {
                 return json("{\"code\":\"\(sharing.handoff(for: known) ?? "")\"}")
             }
             // Opening the page pushes the cookie's end date out again, so a
             // device in use is never asked twice and one put in a drawer for
             // a year is.
-            if request.path == "/" { cookie = [WebSharing.cookieHeader(token)] }
+            if request.path == "/" { cookie = [WebSharing.cookieHeader(token, secure: reach.address != nil)] }
         } else if request.path == "/pair" {
             return redirect("/")
         }
 
-        let bridge = sharing.bridge
+        // Only where one is wanted: a Mac that syncs has no view, and making
+        // it one would put somebody else's out.
+        lazy var bridge = sharing.bridge(for: device)
 
         switch (request.method, request.path) {
         case ("GET", "/api/version"):
@@ -338,14 +494,29 @@ final class WebServer {
             guard let after = request.query["after"].flatMap(Int.init), bridge.version <= after else {
                 return json("{\"version\":\(bridge.version)}")
             }
-            waitSerial += 1
-            let serial = waitSerial
-            waiting.append(Waiter(serial: serial, after: after, link: link))
-            if waiting.count > 64 { waiting.removeFirst().link.close() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
-                guard let self, let index = self.waiting.firstIndex(where: { $0.serial == serial }) else { return }
-                self.waiting.remove(at: index)
-                json("{\"version\":\(self.sharing.bridge.version)}")
+            let view = bridge
+            hold(link, after: after, bridge: view) { "{\"version\":\(view.version)}" }
+
+        // The same question about the tasks themselves, from a Mac that keeps
+        // a copy of them. The page's count also moves for what is merely on
+        // show, and does not for a change to something that is not.
+        case ("GET", "/api/sync"):
+            guard let sync = sharing.sync else {
+                return json(WebReply.make(error: "This Cadence is not a server."), status: "404 Not Found")
+            }
+            guard let after = request.query["after"].flatMap(Int.init), sync.seq <= Int64(after) else {
+                return json("{\"seq\":\(sync.seq)}")
+            }
+            hold(link, after: after, bridge: nil) { "{\"seq\":\(sync.seq)}" }
+
+        case ("POST", "/api/sync"):
+            guard let sync = sharing.sync else {
+                return json(WebReply.make(error: "This Cadence is not a server."), status: "404 Not Found")
+            }
+            do {
+                send("200 OK", "application/json", try sync.answer(request.body))
+            } catch {
+                json(WebReply.make(error: error.localizedDescription), status: "409 Conflict")
             }
 
         case ("GET", "/api/state"):
@@ -354,13 +525,13 @@ final class WebServer {
         case ("POST", "/api/call"):
             guard let body = try? JSONSerialization.jsonObject(with: request.body) as? [String: Any],
                   let action = body["action"] as? String else {
-                return json(WebHost.reply(error: "Not an action."), status: "400 Bad Request")
+                return json(WebReply.make(error: "Not an action."), status: "400 Bad Request")
             }
             let reply: String
             do {
-                reply = WebHost.reply(result: try bridge.perform(action, body["args"] as? [String: Any] ?? [:]))
+                reply = WebReply.make(result: try bridge.perform(action, body["args"] as? [String: Any] ?? [:]))
             } catch {
-                reply = WebHost.reply(error: error.localizedDescription)
+                reply = WebReply.make(error: error.localizedDescription)
             }
             endEvent { json(reply) }
 
@@ -375,6 +546,19 @@ final class WebServer {
             if isLocal, debug(request, send: { send($0, $1, $2) }) { return }
             #endif
             send("404 Not Found", "text/plain", Data("Not found".utf8))
+        }
+    }
+
+    /// Keeps a caller until there is something to say, or 25 seconds.
+    private func hold(_ link: Link, after: Int, bridge: WebBridge?, otherwise: @escaping () -> String) {
+        waitSerial += 1
+        let serial = waitSerial
+        waiting.append(Waiter(serial: serial, after: after, link: link, bridge: bridge))
+        if waiting.count > 64 { waiting.removeFirst().link.close() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
+            guard let self, let index = self.waiting.firstIndex(where: { $0.serial == serial }) else { return }
+            self.waiting.remove(at: index)
+            Self.send(on: link, "200 OK", "application/json", Data(otherwise().utf8))
         }
     }
 
@@ -438,6 +622,28 @@ final class WebServer {
             sharing.devices.filter { $0.id == id }.forEach(sharing.remove)
             json("{\"ok\":true}")
 
+        #if os(macOS)
+        // Settings › Storage: what it says, and its three buttons.
+        case ("GET", "/debug/sync"):
+            json(Self.describe(sharing.debugSync))
+        case ("POST", "/debug/sync"):
+            guard let sync = sharing.debugSync else { json("{}"); return true }
+            let asked = String(decoding: request.body, as: UTF8.self)
+            switch asked {
+            case "leave": sync.leave(); json(Self.describe(sync))
+            case "now": sync.syncNow(); json(Self.describe(sync))
+            default:
+                Task {
+                    do {
+                        try await sync.join(address: asked, digits: "")
+                        json(Self.describe(sync))
+                    } catch {
+                        json(WebReply.make(error: error.localizedDescription))
+                    }
+                }
+            }
+        #endif
+
         // The picker in Settings › Devices, for the same reason. Answered
         // before it is done: changing it replaces this listener.
         case ("POST", "/debug/access"):
@@ -456,6 +662,15 @@ final class WebServer {
     }
     #endif
 
+    #if DEBUG && os(macOS)
+    private static func describe(_ sync: SyncEngine?) -> String {
+        let data = try? JSONSerialization.data(withJSONObject: [
+            "status": sync.map { "\($0.status)" } ?? "none", "waiting": sync?.waiting ?? 0, "server": sync?.server ?? "",
+        ] as [String: Any])
+        return String(decoding: data ?? Data("{}".utf8), as: UTF8.self)
+    }
+    #endif
+
     /// Puts an event through the application, and answers once it has been.
     ///
     /// The undo manager closes its group "at the end of the event", and that
@@ -468,6 +683,12 @@ final class WebServer {
     /// test it. Closing the group by hand from `perform` was tried and is
     /// wrong: the manager still believes its group is open, begins no new
     /// one, and the next registration throws.
+    ///
+    /// None of which there is on a server: its undo (`UndoManager` in
+    /// `LinuxPlatform.swift`) takes each registration as a step.
+    #if !canImport(AppKit)
+    private func endEvent(then work: @escaping () -> Void) { work() }
+    #else
     private var eventWaiters: [Int: () -> Void] = [:]
     private var eventMonitor: Any?
     /// Shared, so no two listeners ever wait on the same number.
@@ -497,11 +718,14 @@ final class WebServer {
     }
 
     private static let eventSubtype: Int16 = 0x4344
+    #endif
 
     private struct Waiter {
         var serial: Int
         var after: Int
         var link: Link
+        /// Whose view is being waited on. Nil is the tasks themselves.
+        var bridge: WebBridge?
     }
 
     /// As much of HTTP as a page and a test script speak.
@@ -510,12 +734,13 @@ final class WebServer {
         var path: String
         var query: [String: String] = [:]
         var headers: [String: String] = [:]
-        var body: Data
+        /// How much body is to come, and then the body.
+        var length = 0
+        var body = Data()
 
-        /// Nil until the whole request has arrived.
-        init?(_ data: Data) {
-            guard let headEnd = data.range(of: Data("\r\n\r\n".utf8)) else { return nil }
-            let lines = String(decoding: data[..<headEnd.lowerBound], as: UTF8.self)
+        /// From everything above the blank line. Nil if it is not a request.
+        init?(head data: Data) {
+            let lines = String(decoding: data, as: UTF8.self)
                 .components(separatedBy: "\r\n")
             let parts = (lines.first ?? "").split(separator: " ")
             guard parts.count >= 2 else { return nil }
@@ -535,10 +760,10 @@ final class WebServer {
                     line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             }
 
-            let length = Int(headers["content-length"] ?? "") ?? 0
-            let available = data.count - data.distance(from: data.startIndex, to: headEnd.upperBound)
-            guard length >= 0, available >= length else { return nil }
-            body = data.subdata(in: headEnd.upperBound..<data.index(headEnd.upperBound, offsetBy: length))
+            // Said in the ordinary way or not at all: a body in chunks would be
+            // taken for no body.
+            length = Int(headers["content-length"] ?? "0") ?? -1
+            guard length >= 0, headers["transfer-encoding"] == nil else { return nil }
         }
 
         func cookie(_ name: String) -> String? {
@@ -550,3 +775,6 @@ final class WebServer {
         }
     }
 }
+
+/// `close`, where a method of the same name is nearer.
+private func closeSocket(_ descriptor: Int32) { _ = close(descriptor) }

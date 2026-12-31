@@ -232,7 +232,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .sb-head { justify-content: flex-end; padding-right: 10px; }
 
 /* Room for the window buttons when nothing else is under them. */
-.sidebar-hidden:not(.fullscreen) .main > .pane.first > .pane-inner > .pane-head { padding-left: max(84px, 16px + var(--inset, 0px)); }
+:root:not(.remote):not(.phone) .sidebar-hidden:not(.fullscreen) .main > .pane.first > .pane-inner > .pane-head { padding-left: max(84px, 16px + var(--inset, 0px)); }
 
 .icon-btn {
   display: grid;
@@ -1365,3 +1365,103 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   .split-handle::after { inset: 0 -12px; }
   .sb-resize { right: -10px; width: 20px; }
 }
+
+/* ---- A phone ---------------------------------------------------------------
+   `C.phone` says when. The same page one thing at a time: the list or the
+   calendar, with the sidebar and an open task each lying over it. The rest is
+   size — text to be read at arm's length, and targets for a thumb. */
+
+.phone body { font-size: 16px; }
+.phone #app { --detail-w: 100%; --gutter: 46px; --header: 54px; }
+.phone .pane.list .pane-inner, .phone .pane.cal .pane-inner { min-width: 0; }
+.phone .pane-head { gap: 4px; padding: 0 10px; }
+.phone .pane.list .pane-head { padding-left: 10px; }
+.phone .detail { border-left: 0; }
+
+.phone .icon-btn { width: 38px; height: 38px; border-radius: 9px; }
+.phone .text-btn { height: 36px; }
+.phone .segmented button { height: 32px; min-width: 42px; font-size: 14px; }
+.phone .list-title { font-size: 19px; height: 36px; margin-left: 0; }
+.phone .cal-title { font-size: 16px; height: 36px; padding: 0 4px; margin: 0; }
+.phone .cal-title svg { margin-left: 2px; }
+.phone .cal-nav .icon-btn { width: 32px; }
+.phone .list-state { font-size: 13px; }
+
+/* What a tap beside the sidebar puts away, dimmed so that it says so. */
+.phone .main::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s;
+}
+.phone .sidebar-over .main::after { opacity: 1; pointer-events: auto; }
+.phone .sb-item { height: 42px; gap: 11px; padding: 0 10px; }
+.phone .sb-item .count { font-size: 14px; }
+.phone .sb-item .glyph { width: 20px; }
+.phone .sb-title { font-size: 12.5px; padding: 0 10px 6px; }
+.phone .sb-swatches button { width: 24px; height: 24px; }
+
+.phone .row { gap: 12px; padding: 10px 8px 10px 10px; }
+.phone .row.child { padding-left: 42px; }
+.phone .row-meta, .phone .row-notes, .phone .row-time { font-size: 13.5px; }
+.phone .row-trail { height: 22px; }
+/* On a phone the row's buttons would cover what the row says; a tap opens the
+   task, and everything they do is there. */
+.phone .row.selected .row-tools { display: none; }
+.phone .section-head { font-size: 14px; }
+.phone .check { width: 22px; height: 22px; margin-top: 0; }
+.phone .check.small { width: 20px; height: 20px; }
+/* Half as wide again as it looks: a ring this size is missed by a thumb, and
+   a miss opens the task instead. */
+.phone .check::after { content: ""; position: absolute; inset: -11px; }
+
+.phone .composer { padding: 8px 10px 10px; }
+.phone .composer-field { height: 46px; border-radius: 13px; }
+.phone .chip { font-size: 13px; padding: 2px 9px; }
+.phone .completion div { height: 40px; }
+/* Clear of the bar a finger swipes up from. */
+.phone.standalone .composer { padding-bottom: 26px; }
+.phone.standalone .detail-scroll, .phone.standalone .sb-scroll, .phone.standalone .cal-scroll { padding-bottom: 34px; }
+
+.phone .allday-chip { height: 22px; font-size: 12.5px; }
+.phone .dayhead .dow { font-size: 12.5px; }
+.phone .cal-banner { font-size: 13.5px; }
+
+.phone .detail-head { padding: 0 8px; }
+.phone .detail-title { font-size: 21px; }
+.phone .detail-title-row .check { margin-top: 3px; }
+.phone .props { gap: 8px; }
+.phone .prop { height: 36px; padding: 0 13px 0 10px; font-size: 15px; }
+.phone .prop.tagged { padding-left: 13px; }
+.phone .hint { font-size: 13.5px; }
+.phone .block-title { font-size: 12.5px; margin-top: 26px; }
+.phone .block-title .text-btn { height: 30px; margin: -9px -6px -9px 0; font-size: 14px; }
+.phone .sub { align-items: center; padding: 7px 0; }
+.phone .sub .icon-btn { width: 32px; height: 28px; }
+.phone .sub.add .plus { width: 20px; }
+.phone .pill-btn { height: 38px; padding: 0 17px 0 13px; }
+.phone .timer-total, .phone .entry-row { font-size: 14px; }
+
+.phone .menu { min-width: 230px; max-width: calc(100vw - 16px); padding: 6px; border-radius: 13px; }
+.phone .menu-item { height: 42px; padding: 0 11px; }
+/* Keys, on something with none. */
+.phone .menu-item .hint-key { display: none; }
+.phone .menu-head { font-size: 13px; }
+.phone .menu-note { font-size: 13px; }
+.phone .menu-swatches button { width: 26px; height: 26px; }
+.phone .menu-input input { height: 34px; }
+.phone .popover { width: min(340px, calc(100vw - 16px)); }
+.phone .date-picker { width: min(330px, calc(100vw - 16px)); }
+.phone .chip-btn { height: 34px; font-size: 14px; }
+.phone .month-head { height: 38px; }
+.phone .month-head .icon-btn { width: 38px; height: 36px; }
+.phone .weekdays { font-size: 12.5px; }
+.phone .days .day { height: 38px; }
+.phone .popover label { height: 42px; }
+.phone .popover label > span { width: 46px; font-size: 14px; }
+.phone .popover input[type="text"], .phone .popover input[type="date"], .phone .popover input[type="time"] { height: 34px; }
+.phone .form-buttons .pill-btn { height: 36px; }

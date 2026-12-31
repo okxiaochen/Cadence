@@ -78,7 +78,7 @@ final class WebHost: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDele
         bridge = sharing.bridge
 
         let configuration = WKWebViewConfiguration()
-        configuration.setURLSchemeHandler(WebAssets(), forURLScheme: WebAssets.scheme)
+        configuration.setURLSchemeHandler(WebAssetScheme(), forURLScheme: WebAssetScheme.scheme)
         webView = CadenceWebView(frame: .zero, configuration: configuration)
         super.init()
 
@@ -117,7 +117,7 @@ final class WebHost: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDele
             }
         }
 
-        webView.load(URLRequest(url: WebAssets.indexURL))
+        webView.load(URLRequest(url: WebAssetScheme.indexURL))
 
         #if DEBUG
         // A scripted copy is started behind everything else and is asked
@@ -194,7 +194,7 @@ final class WebHost: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDele
         decidePolicyFor action: WKNavigationAction
     ) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
-        if url.scheme == WebAssets.scheme { return .allow }
+        if url.scheme == WebAssetScheme.scheme { return .allow }
         if action.navigationType == .linkActivated, ["http", "https", "mailto"].contains(url.scheme ?? "") {
             NSWorkspace.shared.open(url)
         }
@@ -209,7 +209,7 @@ final class WebHost: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDele
     ) async -> (Any?, String?) {
         guard let body = message.body as? [String: Any],
               let action = body["action"] as? String else {
-            return (WebHost.reply(error: "The page sent something that is not an action."), nil)
+            return (WebReply.make(error: "The page sent something that is not an action."), nil)
         }
         let args = body["args"] as? [String: Any] ?? [:]
 
@@ -218,15 +218,15 @@ final class WebHost: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDele
         case "window.regions":
             webView.dragRegions = WebHost.rects(args["drag"])
             webView.solidRegions = WebHost.rects(args["solid"])
-            return (WebHost.reply(result: NSNull()), nil)
+            return (WebReply.make(result: NSNull()), nil)
         default:
             break
         }
 
         do {
-            return (WebHost.reply(result: try bridge.perform(action, args)), nil)
+            return (WebReply.make(result: try bridge.perform(action, args)), nil)
         } catch {
-            return (WebHost.reply(error: error.localizedDescription), nil)
+            return (WebReply.make(error: error.localizedDescription), nil)
         }
     }
 
@@ -238,18 +238,6 @@ final class WebHost: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDele
                 width: numbers[2].doubleValue, height: numbers[3].doubleValue
             )
         }
-    }
-
-    /// Replies are JSON text rather than bridged objects, so the page parses
-    /// one format whichever transport it is on.
-    static func reply(result: Any) -> String { encode(["ok": true, "result": result]) }
-    static func reply(error: String) -> String { encode(["ok": false, "error": error]) }
-
-    private static func encode(_ object: [String: Any]) -> String {
-        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.fragmentsAllowed]) else {
-            return "{\"ok\":false,\"error\":\"Could not encode the reply.\"}"
-        }
-        return String(decoding: data, as: UTF8.self)
     }
 }
 
@@ -452,41 +440,9 @@ extension CadenceWebView {
 ///
 /// A scheme of our own rather than `file://`, which gives every file its own
 /// origin and so refuses the page its own scripts.
-final class WebAssets: NSObject, WKURLSchemeHandler {
+final class WebAssetScheme: NSObject, WKURLSchemeHandler {
     static let scheme = "cadence-ui"
     static let indexURL = URL(string: "\(scheme)://app/index.html")!
-
-    /// `CADENCE_WEB_DIR` points at the source folder while working on the
-    /// page, so an edit is a reload rather than a build.
-    static let root: URL = {
-        if let override = ProcessInfo.processInfo.environment["CADENCE_WEB_DIR"], !override.isEmpty {
-            return URL(fileURLWithPath: (override as NSString).expandingTildeInPath, isDirectory: true)
-        }
-        return (Bundle.main.resourceURL ?? Bundle.main.bundleURL)
-            .appendingPathComponent("WebUI", isDirectory: true)
-    }()
-
-    static func file(at path: String) -> (data: Data, type: String)? {
-        var name = path.hasPrefix("/") ? String(path.dropFirst()) : path
-        if name.isEmpty { name = "index.html" }
-        // Nothing outside the folder, however the path is spelled.
-        guard !name.split(separator: "/").contains(".."), !name.contains("\\") else { return nil }
-        let url = root.appendingPathComponent(name)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return (data, mimeType(for: url.pathExtension))
-    }
-
-    private static func mimeType(for ext: String) -> String {
-        switch ext.lowercased() {
-        case "html": "text/html; charset=utf-8"
-        case "css": "text/css; charset=utf-8"
-        case "js": "text/javascript; charset=utf-8"
-        case "svg": "image/svg+xml"
-        case "png": "image/png"
-        case "json": "application/json"
-        default: "application/octet-stream"
-        }
-    }
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         guard let url = task.request.url, let file = WebAssets.file(at: url.path) else {
