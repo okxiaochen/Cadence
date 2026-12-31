@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.19.0 — 2026-12-31
+
 - **Today and Upcoming on your iPhone's Home Screen.** With your tasks on a
   server that is on the internet, open its address with `/widget` on the phone
   and follow the four steps. Tick a task without opening anything; press one to
