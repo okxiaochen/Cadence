@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.16.0 — 2026-12-30
+
 - **Your tasks can live on a server, so your iPad works with the Mac shut.**
   Settings › Storage. It is a choice, and staying on this Mac is still the
   default with nothing to set up. With a server, this Mac keeps a complete copy:
