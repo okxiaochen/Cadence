@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.18.0 — 2026-12-31
+
 - **Upcoming is the one list to keep open.** It now starts with today, and
   anything late, and goes on through the next seven days, a day at a time. It
   used to leave today out, so getting ready for the week meant going back and
