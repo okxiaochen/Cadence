@@ -554,6 +554,11 @@ private struct CommandLineToolRow: View {
             }
         }
         .onAppear { status = CommandLineTool.status }
+        // Coming back from a terminal where it was just put there by hand.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            status = CommandLineTool.status
+            if status == .installed { failure = nil }
+        }
     }
 
     private func act(_ work: () throws -> Void) {

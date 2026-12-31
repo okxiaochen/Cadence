@@ -13,6 +13,11 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **The `cadence` command installs with a click on any Mac.** Settings ›
+  Planning › Command line › Install now asks macOS for permission where it
+  needs it, instead of handing you a command to paste into Terminal. The panel
+  also notices when you have put it there yourself.
+
 ## 0.16.2 — 2026-12-30
 
 - **Your Mac's calendars on your phone and iPad.** With your tasks on a server,

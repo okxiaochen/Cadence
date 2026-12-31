@@ -318,6 +318,10 @@ mirrored flag in `Preferences`, for the `LaunchAtLogin` reason — a symlink can
 be removed by anything, and a remembered "installed" goes on claiming it is
 there for somebody whose shell says `command not found`.
 
+`/usr/local/bin` is root's on an Apple silicon Mac, so Install and Remove go
+through macOS's own administrator window (`asAdministrator`). What runs there is
+root: it never replaces what it finds, and removes only a link that is ours.
+
 Nothing at build time fails if the copy phase is dropped; the only symptom
 would be a shipped release whose Settings panel says the tool is unavailable
 and whose every existing symlink breaks. `release.sh` checks for it and

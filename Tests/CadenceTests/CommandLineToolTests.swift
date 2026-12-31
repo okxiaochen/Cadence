@@ -56,4 +56,42 @@ final class CommandLineToolTests: XCTestCase {
             ))
         }
     }
+
+    /// What would run as root, run as nobody in particular in a folder of its
+    /// own, on a path with everything in it that a shell could trip over.
+    func testTheAdministratorsScriptsDoOnlyWhatTheySay() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("it's \"a\" $HOME \\ \(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let target = root.appendingPathComponent("cadence tool").path
+        let link = root.appendingPathComponent("local/bin/cadence").path
+        FileManager.default.createFile(atPath: target, contents: Data("tool".utf8))
+        let points = { try? FileManager.default.destinationOfSymbolicLink(atPath: link) }
+
+        XCTAssertEqual(try run(CommandLineTool.linkScript(from: link, to: target)), 0)
+        XCTAssertEqual(points(), target)
+        XCTAssertNotEqual(try run(CommandLineTool.linkScript(from: link, to: "/elsewhere")), 0, "it must not replace")
+        XCTAssertEqual(points(), target)
+
+        XCTAssertNotEqual(try run(CommandLineTool.unlinkScript(from: link, to: "/elsewhere")), 0)
+        XCTAssertEqual(points(), target, "somebody else's link stays")
+        XCTAssertEqual(try run(CommandLineTool.unlinkScript(from: link, to: target)), 0)
+        XCTAssertNil(points())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: target), "the tool itself is not touched")
+
+        // The same text has to survive being put inside AppleScript as well.
+        var problem: NSDictionary?
+        let source = CommandLineTool.appleScript(running: CommandLineTool.linkScript(from: link, to: target), prompt: "Say \"yes\"")
+        XCTAssertEqual(NSAppleScript(source: source)?.compileAndReturnError(&problem), true, "\(problem ?? [:])")
+    }
+
+    private func run(_ shell: String) throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", shell]
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
 }

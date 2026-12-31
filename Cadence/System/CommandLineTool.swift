@@ -94,9 +94,8 @@ enum CommandLineTool {
 
     /// What to paste into a terminal when we cannot do it ourselves.
     ///
-    /// Offered rather than a privileged helper: asking for an admin password
-    /// to make one symlink is a far bigger thing to install than the symlink
-    /// is worth, and anyone who wants a command line tool has a terminal open.
+    /// `install` asks macOS for an administrator first, so this is for whoever
+    /// is not one, and for whoever would rather see what is run.
     static var manualCommand: String {
         "sudo mkdir -p /usr/local/bin && sudo ln -sf '\(bundledURL.path)' \(installPath)"
     }
@@ -114,19 +113,14 @@ enum CommandLineTool {
         case .notInstalled: break
         }
 
+        // Homebrew on an Intel Mac hands this folder to the user. On every
+        // other Mac it is root's, or not there at all.
         let directory = (installPath as NSString).deletingLastPathComponent
-        if !fileManager.fileExists(atPath: directory) {
-            do {
-                try fileManager.createDirectory(
-                    atPath: directory,
-                    withIntermediateDirectories: true
-                )
-            } catch {
-                throw InstallError.notPermitted
-            }
-        }
         guard fileManager.isWritableFile(atPath: directory) else {
-            throw InstallError.notPermitted
+            return try asAdministrator(
+                linkScript(from: installPath, to: bundledURL.path),
+                prompt: "Cadence wants to add the cadence command to /usr/local/bin."
+            )
         }
 
         do {
@@ -138,10 +132,54 @@ enum CommandLineTool {
 
     static func uninstall() throws {
         guard case .installed = status else { return }
+        let directory = (installPath as NSString).deletingLastPathComponent
+        guard FileManager.default.isWritableFile(atPath: directory) else {
+            return try asAdministrator(
+                unlinkScript(from: installPath, to: bundledURL.path),
+                prompt: "Cadence wants to remove the cadence command from /usr/local/bin."
+            )
+        }
         do {
             try FileManager.default.removeItem(atPath: installPath)
         } catch {
             throw InstallError.failed(error.localizedDescription)
         }
+    }
+
+    // MARK: - Where only an administrator may write
+
+    /// No `-f`: whatever has turned up at the path since it was looked at is
+    /// somebody else's, and this runs as root.
+    static func linkScript(from link: String, to target: String) -> String {
+        let directory = (link as NSString).deletingLastPathComponent
+        return "/bin/mkdir -p \(quoted(directory)) && /bin/ln -s \(quoted(target)) \(quoted(link))"
+    }
+
+    /// Only a link, and only while it is still ours.
+    static func unlinkScript(from link: String, to target: String) -> String {
+        "[ \"$(/usr/bin/readlink \(quoted(link)))\" = \(quoted(target)) ] && /bin/rm \(quoted(link))"
+    }
+
+    private static func quoted(_ path: String) -> String {
+        "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    static func appleScript(running shell: String, prompt: String) -> String {
+        func literal(_ text: String) -> String {
+            "\"" + text.replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        }
+        return "do shell script \(literal(shell)) with prompt \(literal(prompt)) with administrator privileges"
+    }
+
+    /// The window macOS puts up is its own: the password goes to it and never
+    /// through here, and nothing privileged stays behind afterwards.
+    private static func asAdministrator(_ shell: String, prompt: String) throws {
+        var problem: NSDictionary?
+        NSAppleScript(source: appleScript(running: shell, prompt: prompt))?.executeAndReturnError(&problem)
+        guard let problem else { return }
+        // Cancelled. They know; it is not something to be told in red.
+        if problem[NSAppleScript.errorNumber] as? Int == -128 { return }
+        throw InstallError.failed(problem[NSAppleScript.errorMessage] as? String ?? "macOS would not allow it.")
     }
 }
