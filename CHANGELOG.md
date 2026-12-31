@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.16.2 — 2026-12-30
+
 - **Your Mac's calendars on your phone and iPad.** With your tasks on a server,
   turn on Settings › Calendars › Show these calendars there too, and your
   meetings are on the calendar everywhere. It is off until you say so, because
