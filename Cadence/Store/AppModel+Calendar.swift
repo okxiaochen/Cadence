@@ -248,7 +248,7 @@ extension AppModel {
         await remindersSync.reconcile(.init(
             complete: { [weak self] ids in self?.completeFromReminders(ids) },
             capture: { [weak self] items in self?.captureFromReminders(items) ?? [] }
-        ))
+        ), asked: asked)
         guard let error = remindersSync.lastError else { return }
         guard asked || remindersSync.access == .authorized else { return }
         errorMessage = error

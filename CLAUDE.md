@@ -344,6 +344,9 @@ never having been set up.
   (and then that task's mirror, rather than being deleted). A ticked reminder on an open task is ambiguous (ticked
   there, or reopened here), so the set of tasks the last push left unticked is
   remembered to tell the two apart — see `ReminderMirror.completedElsewhere`.
+  Its switch is ours and the permission is macOS's, so it can be on with
+  nothing behind it: only a press asks (`reconcile(asked:)`), and Settings says
+  when it is not syncing.
   Reminders are matched by their `cadence://show?id=` URL, falling back to a
   remembered identifier; one with neither was typed by hand and is captured.
 
@@ -933,7 +936,10 @@ forward — `click menu item "Settings…" of menu 1 of menu bar item 2 of menu
 bar 1` — and that is the way into Settings. The windows themselves cannot be
 reached that way: System Events lists none for a copy running in the
 background. The accessibility API does (`AXUIElementCreateApplication(pid)`,
-`AXWindows`, then `AXPress` on the button), and needs nothing brought forward. Settings opens on the tab it was left on (`settingsTab` in
+`AXWindows`, then `AXPress` on the button), and needs nothing brought forward. Do not
+let System Events pick the scratch copy, even by `unix id`: both processes are
+called Cadence, what it hands back is looked up again by that name, and it has
+read and scrolled the user's own Settings window instead. Settings opens on the tab it was left on (`settingsTab` in
 defaults), which is also how a script gets a picture of one particular panel.
 
 **The README's pictures come from `scripts/screenshots.sh`**, never from the

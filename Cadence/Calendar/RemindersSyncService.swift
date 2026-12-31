@@ -27,6 +27,13 @@ final class RemindersSyncService {
     private let store: EKEventStore
     private let database: AppDatabase
     private let defaults: UserDefaults
+    private let system: System
+
+    /// What macOS is asked about permission, so a test can answer for it.
+    struct System {
+        var status: () -> EKAuthorizationStatus
+        var request: () async throws -> Bool
+    }
 
     private(set) var access: EventKitService.Access = .unknown
     private(set) var lastError: String?
@@ -41,12 +48,17 @@ final class RemindersSyncService {
         store: EKEventStore,
         database: AppDatabase,
         listTitle: String = RemindersSyncService.defaultListTitle,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        system: System? = nil
     ) {
         self.store = store
         self.database = database
         self.listTitle = listTitle
         self.defaults = defaults
+        self.system = system ?? System(
+            status: { EKEventStore.authorizationStatus(for: .reminder) },
+            request: { try await store.requestFullAccessToReminders() }
+        )
         self.isEnabled = defaults.bool(forKey: Key.enabled)
         self.managedListID = defaults.string(forKey: Key.listID)
         self.publishedOpen = Set(defaults.stringArray(forKey: Key.publishedOpen) ?? [])
@@ -91,7 +103,7 @@ final class RemindersSyncService {
     // MARK: - Access
 
     func refreshAuthorization() {
-        switch EKEventStore.authorizationStatus(for: .reminder) {
+        switch system.status() {
         case .fullAccess: access = .authorized
         case .denied, .restricted, .writeOnly: access = .denied
         default:
@@ -105,7 +117,7 @@ final class RemindersSyncService {
 
     func requestAccess() async {
         do {
-            let granted = try await store.requestFullAccessToReminders()
+            let granted = try await system.request()
             access = granted ? .authorized : .denied
         } catch {
             access = .denied
@@ -176,15 +188,23 @@ final class RemindersSyncService {
 
     /// Reads ticks and new reminders back, then makes the list match the
     /// database.
+    ///
+    /// `asked` is whether somebody pressed something. Syncing can be switched
+    /// on with no permission behind it — macOS forgets a grant now and then,
+    /// and the switch is ours — and then the press is the moment to ask for it
+    /// again. An automatic pass never asks: a permission window out of nowhere
+    /// is one people refuse.
     @discardableResult
-    func reconcile(_ handlers: Handlers, now: Date = Date()) async -> Report {
+    func reconcile(_ handlers: Handlers, asked: Bool = false, now: Date = Date()) async -> Report {
         guard isEnabled else { return Report() }
         // A database that failed to open falls back to an empty one in
         // memory. Mirroring that would clear the list on the phone too.
         guard database.writer is DatabasePool else { return Report() }
         refreshAuthorization()
+        if asked, access == .unknown { await requestAccess() }
         guard access == .authorized else {
-            lastError = "Cadence needs access to Reminders to keep the list in step."
+            lastError = "macOS is not letting Cadence into Reminders. Allow it in "
+                + "System Settings › Privacy & Security › Reminders, then sync again."
             return Report()
         }
         // The fetch suspends, and two passes interleaving across it would both

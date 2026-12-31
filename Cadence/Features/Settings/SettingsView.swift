@@ -254,6 +254,10 @@ private struct RemindersSection: View {
 
     private var sync: RemindersSyncService { model.remindersSync }
 
+    private static let privacy = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders"
+    )!
+
     var body: some View {
         Section("Apple Reminders") {
             Toggle("Keep open tasks in a “Cadence” list", isOn: Binding(
@@ -271,12 +275,33 @@ private struct RemindersSection: View {
                     }
                 }
             ))
-            .disabled(sync.access == .denied)
+            // Off is always allowed: refused access is no reason to be stuck on.
+            .disabled(sync.access == .denied && !sync.isEnabled)
 
             if sync.access == .denied {
-                Text("Reminders access is denied. Enable it in System Settings › Privacy & Security › Reminders.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack {
+                    Text(sync.isEnabled
+                         ? "Not syncing: macOS is not letting Cadence into Reminders."
+                         : "macOS is not letting Cadence into Reminders.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Open System Settings…") {
+                        NSWorkspace.shared.open(Self.privacy)
+                    }
+                    .controlSize(.small)
+                }
+            } else if sync.isEnabled, sync.access == .unknown {
+                // Switched on, and macOS has no answer on record. Every pass
+                // was being skipped without a word.
+                HStack {
+                    Text("Not syncing: macOS has yet to let Cadence into Reminders.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Allow Access…") { Task { await model.syncReminders() } }
+                        .controlSize(.small)
+                }
             } else {
                 Text("Puts your tasks on your iPhone and Watch. Ticking one off there "
                      + "completes it here, and anything you add to the list becomes a "
@@ -286,7 +311,7 @@ private struct RemindersSection: View {
                     .foregroundStyle(.secondary)
             }
 
-            if sync.isEnabled {
+            if sync.isEnabled, sync.access == .authorized {
                 HStack {
                     Button("Sync Now") { Task { await model.syncReminders() } }
                         .controlSize(.small)

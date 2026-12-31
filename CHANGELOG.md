@@ -13,6 +13,11 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Reminders can be put right when macOS stops letting Cadence in.** Syncing
+  would stay switched on and quietly do nothing, and Sync Now only said that it
+  needed access. Now it asks for it, and Settings › Calendars says when the list
+  is not being kept in step.
+
 ## 0.19.0 — 2026-12-31
 
 - **Today and Upcoming on your iPhone's Home Screen.** With your tasks on a

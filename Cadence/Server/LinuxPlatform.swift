@@ -144,6 +144,6 @@ final class RemindersSyncService {
     let lastError: String? = nil
 
     init(store: EventKitService.Store, database: AppDatabase) {}
-    func reconcile(_ handlers: Handlers) async {}
+    func reconcile(_ handlers: Handlers, asked: Bool) async {}
 }
 #endif

@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(EventKit)
+import EventKit
+#endif
 import GRDB
 @testable import Cadence
 
@@ -197,6 +200,44 @@ final class ReminderMirrorTests: XCTestCase {
     // MARK: - What is mirrored
 
     #if canImport(EventKit)
+    /// Switched on with no permission behind it, Sync Now only ever said so.
+    /// macOS answers here, and always refuses, so nothing reaches Reminders.
+    func testPressingSyncAsksForAccessAndAnAutomaticPassDoesNot() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let suite = "cadence.reminders-access.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let pool = try DatabasePool(path: folder.appendingPathComponent("test.sqlite").path)
+        defer { try? pool.close() }
+
+        var status = EKAuthorizationStatus.notDetermined
+        var asked = 0
+        let sync = RemindersSyncService(
+            store: EKEventStore(), database: try AppDatabase(pool), defaults: defaults,
+            system: .init(status: { status }, request: { asked += 1; status = .denied; return false })
+        )
+        sync.isEnabled = true
+        let handlers = RemindersSyncService.Handlers(complete: { _ in }, capture: { _ in [] })
+
+        await sync.reconcile(handlers)
+        XCTAssertEqual(asked, 0)
+        XCTAssertEqual(sync.access, .unknown)
+
+        await sync.reconcile(handlers, asked: true)
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(sync.access, .denied)
+        XCTAssertTrue(try XCTUnwrap(sync.lastError).contains("System Settings"))
+
+        // Refused is an answer. macOS would show nothing for a second request.
+        await sync.reconcile(handlers, asked: true)
+        XCTAssertEqual(asked, 1)
+        XCTAssertTrue(sync.isEnabled)
+    }
+
     func testOpenAndRecentlyFinishedTasksAreMirrored() async throws {
         let database = try AppDatabase.inMemory()
         let now = date(11, 12)
