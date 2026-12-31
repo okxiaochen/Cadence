@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.16.3 — 2026-12-30
+
 - **The `cadence` command installs with a click on any Mac.** Settings ›
   Planning › Command line › Install now asks macOS for permission where it
   needs it, instead of handing you a command to paste into Terminal. The panel
