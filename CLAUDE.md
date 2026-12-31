@@ -815,6 +815,11 @@ Traps:
   it can take 47 seconds. `sync-test.py` freezes the server to check it.
 - `plutil -insert` rewrites `Info.plist` without its comments. Edit it by hand.
 
+**Settings › Devices is about whichever machine the devices open.** With a server
+that is the server: the panel asks it for its list and its codes
+(`/api/devices`, for a device that is already in). In 0.16.0 it went on offering
+the Mac's own address, and the user met it before we did.
+
 ## Checking how it looks
 
 `screencapture` works. Appearance **can** be verified from here, and claiming
@@ -853,7 +858,8 @@ The **menu bar** can be pressed from a script without bringing the app
 forward — `click menu item "Settings…" of menu 1 of menu bar item 2 of menu
 bar 1` — and that is the way into Settings. The windows themselves cannot be
 reached that way: System Events lists none for a copy running in the
-background. Settings opens on the tab it was left on (`settingsTab` in
+background. The accessibility API does (`AXUIElementCreateApplication(pid)`,
+`AXWindows`, then `AXPress` on the button), and needs nothing brought forward. Settings opens on the tab it was left on (`settingsTab` in
 defaults), which is also how a script gets a picture of one particular panel.
 
 **The README's pictures come from `scripts/screenshots.sh`**, never from the

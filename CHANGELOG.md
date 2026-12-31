@@ -13,6 +13,11 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Add a phone or an iPad to your server from Settings › Devices.** With your
+  tasks on a server, that panel now shows the server's address, its code and the
+  devices on it. It went on offering this Mac's own address, which only works
+  near the Mac and while it is on.
+
 ## 0.16.0 — 2026-12-30
 
 - **Your tasks can live on a server, so your iPad works with the Mac shut.**

@@ -99,6 +99,9 @@ sync(link)
 check("a Mac with tasks joins a server with tasks, and both have all of them",
       lambda: agree() and len(tasks(mac)) == before)
 names = [t["name"].lower() for t in json.loads(mac("tag", "list", "--json"))["tags"]]
+offered = json.loads(http(APP, "/debug/sync", "offer")[0])["result"]
+check("Settings on the Mac offers the server's address, not the Mac's", lambda: offered["link"].startswith(SERVER + "/pair#") and len(offered["digits"]) == 6)
+check("and lists the server's devices", lambda: len(json.loads(http(APP, "/debug/sync", "devices")[0])["result"]) >= 1)
 check("a tag both of them had is one tag", lambda: len(names) == len(set(names)))
 
 # A browser on the server is what an iPad is.

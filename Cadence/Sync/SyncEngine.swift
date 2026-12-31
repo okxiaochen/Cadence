@@ -138,6 +138,34 @@ final class SyncEngine {
         exchange()
     }
 
+    // MARK: - The server's devices
+
+    /// Who else is on the server, for Settings › Devices.
+    func devices() async throws -> WebSharing.Listing {
+        try JSONDecoder().decode(WebSharing.Listing.self, from: try await manage("/api/devices"))
+    }
+
+    /// A code that lets one more device onto the server, and where to take it.
+    func offerDevice() async throws -> (pairing: WebSharing.Pairing, link: String, open: String) {
+        let place = try await devices().address ?? server ?? ""
+        let pairing = try JSONDecoder().decode(WebSharing.Pairing.self, from: try await manage("/api/devices/add", [:]))
+        return (pairing, "\(place)/pair#\(pairing.secret)", place.replacingOccurrences(of: "https://", with: ""))
+    }
+
+    func cancelOffer() async throws { _ = try await manage("/api/devices/cancel", [:]) }
+    func removeDevice(_ id: String) async throws { _ = try await manage("/api/devices/remove", ["id": id]) }
+
+    private func manage(_ path: String, _ body: [String: String]? = nil) async throws -> Data {
+        guard let link else { throw Failure(errorDescription: "This Mac does not use a server.") }
+        do {
+            return try await Self.ask(session, link, path, body: body.map { try JSONEncoder().encode($0) })
+        } catch is NotThere {
+            throw Failure(errorDescription: "The server runs an older Cadence. Update it to add devices from here.")
+        }
+    }
+
+    private struct NotThere: Error {}
+
     static func read(address: String, digits: String) throws -> (server: String, code: String) {
         var text = address.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.contains("://") { text = "http://" + text }
@@ -277,6 +305,7 @@ final class SyncEngine {
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return data
         case 401: throw Failure(errorDescription: "This Mac has been removed from the server.")
+        case 404 where path.hasPrefix("/api/devices"): throw NotThere()
         case 500...: throw URLError(.badServerResponse)
         default:
             let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]

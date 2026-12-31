@@ -306,7 +306,7 @@ final class WebSharing {
         return pairing
     }
 
-    func cancelPairing() { pairing = nil }
+    func cancelPairing() { changing { pairing = nil } }
 
     func redeem(code: String, deviceName: String) -> Redemption {
         changing { redeemed(code: code, deviceName: deviceName) }
@@ -373,6 +373,40 @@ final class WebSharing {
         save()
         note("Added \(devices[devices.count - 1].name).")
         return token
+    }
+
+    // MARK: - Asked for from another device
+
+    /// The list as a device that is on it may see and change it, on a server.
+    ///
+    /// `cadence device` in a shell is one way to it and a poor one to have to
+    /// use: the person adding a phone is at their Mac, which is already in. So
+    /// Settings › Devices there asks for these. It gives a device nothing it
+    /// lacked — one that is in can let in another already (`handoff`).
+    struct Listing: Codable, Equatable {
+        struct Entry: Codable, Equatable, Identifiable {
+            var id: String
+            var name: String
+            var added: Date
+            var lastSeen: Date
+        }
+        /// Where to send a new device, if the server has been told.
+        var address: String?
+        /// Which of them is asking.
+        var you: String
+        var devices: [Entry]
+        var isOffering: Bool
+    }
+
+    /// Nil on a Mac, whose list is its own settings panel's.
+    func listing(for device: Device) -> Listing? {
+        guard ledger != nil else { return nil }
+        reload()
+        return Listing(
+            address: address, you: device.id,
+            devices: devices.map { .init(id: $0.id, name: $0.name, added: $0.added, lastSeen: $0.lastSeen) },
+            isOffering: pairing.map { $0.expires > Date() } ?? false
+        )
     }
 
     // MARK: - From the browser to the Home Screen

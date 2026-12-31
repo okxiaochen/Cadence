@@ -473,6 +473,26 @@ final class WebServer {
             if request.method == "POST", request.path == "/api/handoff" {
                 return json("{\"code\":\"\(sharing.handoff(for: known) ?? "")\"}")
             }
+            if request.path == "/api/devices" || request.path.hasPrefix("/api/devices/"), let listing = sharing.listing(for: known) {
+                func answer(_ value: some Encodable) {
+                    send("200 OK", "application/json", (try? JSONEncoder().encode(value)) ?? Data("{}".utf8))
+                }
+                switch (request.method, request.path) {
+                case ("GET", "/api/devices"):
+                    return answer(listing)
+                case ("POST", "/api/devices/add"):
+                    return answer(sharing.beginPairing())
+                case ("POST", "/api/devices/cancel"):
+                    sharing.cancelPairing()
+                    return json("{\"ok\":true}")
+                case ("POST", "/api/devices/remove"):
+                    let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any]
+                    if let gone = sharing.devices.first(where: { $0.id == body?["id"] as? String }) { sharing.remove(gone) }
+                    return json("{\"ok\":true}")
+                default:
+                    break
+                }
+            }
             // Opening the page pushes the cookie's end date out again, so a
             // device in use is never asked twice and one put in a drawer for
             // a year is.
@@ -632,6 +652,20 @@ final class WebServer {
             switch asked {
             case "leave": sync.leave(); json(Self.describe(sync))
             case "now": sync.syncNow(); json(Self.describe(sync))
+            // Settings › Devices, when the devices are a server's.
+            case "devices", "offer":
+                Task {
+                    do {
+                        if asked == "offer" {
+                            let offer = try await sync.offerDevice()
+                            json(WebReply.make(result: ["link": offer.link, "digits": offer.pairing.digits ?? ""]))
+                        } else {
+                            json(WebReply.make(result: try await sync.devices().devices.map(\.name)))
+                        }
+                    } catch {
+                        json(WebReply.make(error: error.localizedDescription))
+                    }
+                }
             default:
                 Task {
                     do {

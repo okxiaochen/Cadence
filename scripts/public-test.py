@@ -57,7 +57,7 @@ def docker(*a):
 
 def strangers():
     for method, path in [("GET", "/api/state"), ("GET", "/api/version"), ("GET", "/api/sync?after=0"), ("POST", "/api/sync"),
-                         ("POST", "/api/call"), ("POST", "/api/handoff"), ("GET", "/js/core.js"), ("GET", "/app.css"),
+                         ("POST", "/api/call"), ("POST", "/api/handoff"), ("GET", "/api/devices"), ("POST", "/api/devices/add"), ("POST", "/api/devices/remove"), ("GET", "/js/core.js"), ("GET", "/app.css"),
                          ("GET", "/debug/sharing"), ("POST", "/debug/pair"), ("GET", "/../../etc/passwd"), ("GET", "/devices.json")]:
         status, _, body = ask(method, path, {} if method == "POST" else None)
         # Fly tidies `..` away before asking, and answers for itself.
@@ -149,6 +149,16 @@ try:
     took = time.time() - began
     check(f"four hundred who say nothing do not keep a device out ({took:.1f}s)", status == 200 and took < 2, (status, took))
     [s.close() for s in idle]
+
+    listing = json.loads(ask("GET", "/api/devices", Cookie=mine)[2])
+    check("a device sees who else is in, and no secret of theirs", len(listing["devices"]) == 8 and "hash" not in json.dumps(listing), listing)
+    offer = json.loads(ask("POST", "/api/devices/add", {}, Cookie=mine, Origin=ADDRESS)[2])
+    check("it can let in one more", ask("POST", "/pair", {"code": offer["secret"], "name": "Ninth"}, Origin=ADDRESS)[0] == 200)
+    ninth = next(d["id"] for d in json.loads(ask("GET", "/api/devices", Cookie=mine)[2])["devices"] if d["name"] == "Ninth")
+    ask("POST", "/api/devices/remove", {"id": ninth}, Cookie=mine, Origin="https://evil.example")
+    check("but a page elsewhere cannot use it to put one out", len(json.loads(ask("GET", "/api/devices", Cookie=mine)[2])["devices"]) == 9)
+    ask("POST", "/api/devices/remove", {"id": ninth}, Cookie=mine, Origin=ADDRESS)
+    check("and it can", len(json.loads(ask("GET", "/api/devices", Cookie=mine)[2])["devices"]) == 8)
 
     device = next(d["id"] for d in json.loads(inside("device", "list", "--json"))["devices"] if d["name"] == "Check")
     inside("device", "remove", device)

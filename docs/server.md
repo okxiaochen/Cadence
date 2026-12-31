@@ -43,8 +43,8 @@ in `deploy/fly/fly.toml`. Then let your Mac in:
 fly ssh console --app <name> -C "cadence device add"
 ```
 
-Paste the link it prints into Settings › Storage on the Mac. Do the same once for
-each iPad or phone, and open the link there.
+Paste the link it prints into Settings › Storage on the Mac. From then on, add
+each iPad or phone from Settings › Devices on the Mac.
 
 - `scripts/public-test.py https://<name>.fly.dev` asks it for everything a
   stranger might, and says if any of it was answered.

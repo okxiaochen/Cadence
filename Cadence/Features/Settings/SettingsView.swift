@@ -682,6 +682,7 @@ private struct StorageStatus: View {
 /// asks for a password, because nothing checks one — see `WebSharing`.
 private struct DeviceSettings: View {
     @Environment(WebSharing.self) private var sharing
+    @Environment(SyncEngine.self) private var sync
     @State private var host = ""
 
     var body: some View {
@@ -689,7 +690,12 @@ private struct DeviceSettings: View {
         let addresses = sharing.addresses
 
         Form {
-            Section("In a browser") {
+            // Where the tasks are on a server, that is what a phone should
+            // open. This panel went on offering this Mac's own address after
+            // the tasks had moved, which works at home and nowhere else.
+            if sync.server != nil { ServerDevices() }
+
+            Section(sync.server == nil ? "In a browser" : "Directly from this Mac") {
                 Picker("Cadence can be opened", selection: $sharing.access) {
                     Text("On this Mac only").tag(WebSharing.Access.thisMac)
                     Text("On devices I add").tag(WebSharing.Access.network)
@@ -707,7 +713,10 @@ private struct DeviceSettings: View {
                         .textSelection(.enabled)
                 }
 
-                Text(sharing.access == .network
+                Text(sync.server != nil
+                     ? "Not needed with a server. A device added to this Mac opens Cadence only while the Mac is on "
+                       + "and within reach."
+                     : sharing.access == .network
                      ? "Anything on a network this Mac is on can reach the page that asks for a code; "
                        + "only a device added below gets past it. The connection is not encrypted — "
                        + "on Wi-Fi you would not trust, come in over Tailscale or a VPN."
@@ -716,8 +725,8 @@ private struct DeviceSettings: View {
                     .foregroundStyle(.secondary)
             }
 
-            if sharing.access == .network {
-                Section("Devices") {
+            if sharing.access == .network, sync.server == nil || !sharing.devices.isEmpty {
+                Section(sync.server == nil ? "Devices" : "Added to this Mac") {
                     if sharing.devices.isEmpty, sharing.pairing == nil {
                         Text("None yet. A device is added once and remembered — there is no password to keep.")
                             .font(.caption)
@@ -749,6 +758,9 @@ private struct DeviceSettings: View {
                         }
                         Button("Cancel") { sharing.cancelPairing() }
                             .controlSize(.small)
+                    } else if sync.server != nil {
+                        // They are listed so that they can be removed.
+                        EmptyView()
                     } else if addresses.isEmpty {
                         Text("This Mac is not on a network.")
                             .font(.caption)
@@ -764,6 +776,92 @@ private struct DeviceSettings: View {
 
     private func chosen(from addresses: [WebSharing.Address]) -> String {
         addresses.contains { $0.host == host } ? host : (addresses.first?.host ?? "")
+    }
+}
+
+/// Who may open the server, and a way to let in one more.
+private struct ServerDevices: View {
+    @Environment(SyncEngine.self) private var sync
+    @State private var listing: WebSharing.Listing?
+    @State private var offer: (pairing: WebSharing.Pairing, link: String, open: String)?
+    @State private var problem: String?
+    @State private var isAsking = false
+
+    var body: some View {
+        Section("Devices") {
+            if let listing {
+                ForEach(listing.devices) { device in
+                    LabeledContent {
+                        if device.id == listing.you {
+                            Text("This Mac").foregroundStyle(.secondary)
+                        } else {
+                            Button("Remove") { ask { try await sync.removeDevice(device.id) } }
+                                .controlSize(.small)
+                        }
+                    } label: {
+                        Text(device.name)
+                        Text("Added \(device.added.formatted(date: .abbreviated, time: .omitted)) · "
+                             + "last here \(device.lastSeen.formatted(.relative(presentation: .named)))")
+                    }
+                }
+            }
+            if let offer {
+                PairingCard(pairing: offer.pairing, link: offer.link, open: offer.open)
+                Button("Cancel") {
+                    self.offer = nil
+                    ask { try await sync.cancelOffer() }
+                }
+                .controlSize(.small)
+            } else {
+                Button(isAsking ? "Asking the Server…" : "Add a Device…") {
+                    isAsking = true
+                    ask { offer = try await sync.offerDevice() }
+                }
+                .disabled(isAsking || listing == nil)
+            }
+            if let problem {
+                Text(problem)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+            }
+            Text("They open the server, from anywhere, whether or not this Mac is on. A device is added once "
+                 + "and remembered — there is no password to keep.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        // Asked again while the panel is open, so that a phone appears here
+        // when it has been added and the code it used goes.
+        .task {
+            while !Task.isCancelled {
+                await refresh()
+                try? await Task.sleep(for: .seconds(offer == nil ? 10 : 2))
+            }
+        }
+    }
+
+    private func refresh() async {
+        do {
+            let latest = try await sync.devices()
+            guard !Task.isCancelled else { return }
+            // Used, or run out. Not merely not there yet: the offer is only
+            // set once the server has it.
+            if !latest.isOffering, !isAsking { offer = nil }
+            listing = latest
+            problem = nil
+        } catch {
+            if !Task.isCancelled { problem = error.localizedDescription }
+        }
+    }
+
+    private func ask(_ work: @escaping () async throws -> Void) {
+        Task {
+            var failure: String?
+            do { try await work() } catch { failure = error.localizedDescription }
+            isAsking = false
+            await refresh()
+            if let failure { problem = failure }
+        }
     }
 }
 
