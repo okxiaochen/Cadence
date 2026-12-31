@@ -83,14 +83,25 @@ enum SidebarSelection: Hashable {
 
 /// What the menu bar popover is looking at.
 ///
-/// `.agenda` is not the Today smart list wearing a different hat. The agenda is
-/// day-bucketed scheduled work anchored on today — Overdue, Today, Tomorrow,
-/// Upcoming — and it is what the status item's own count is built from. The
-/// other scopes are ordinary lists, shown flat, because a project at 320pt is
-/// something you glance down rather than navigate.
+/// `.agenda` is today, in time order: what has run out, then what is left. It
+/// went on into tomorrow and the fortnight after while still being called Today,
+/// and nobody looking for the days ahead thought to look there. Those are
+/// Upcoming's, which is the same agenda carried on for a week. The other scopes
+/// are ordinary lists, shown flat, because a project at 320pt is something you
+/// glance down rather than navigate.
 enum MenuBarScope: Hashable {
     case agenda
     case list(SidebarSelection)
+
+    /// How many days past today the agenda covers here, or nil where what is
+    /// shown is a list and not a schedule.
+    var agendaDays: Int? {
+        switch self {
+        case .agenda: 0
+        case .list(.smart(.upcoming)): TodoQuery.upcomingDays
+        case .list: nil
+        }
+    }
 
     /// Round-trips through `UserDefaults`. The agenda is the default, so an
     /// unreadable or stale key falls back to it rather than to nothing.
@@ -161,10 +172,9 @@ struct TodoQuery: Hashable {
     var searchText: String = ""
     var showsCompleted: Bool = false
 
-    /// Whether Today also holds work carried over from earlier days.
+    /// Whether Today and Upcoming also hold work carried over from earlier days.
     ///
-    /// Only `.smart(.today)` reads it: everywhere else a date is a date, and
-    /// Upcoming looking back would not be Upcoming. Mirrored from
+    /// Only those two read it: everywhere else a date is a date. Mirrored from
     /// `Preferences.showsOverdue` by `AppModel` rather than read from there
     /// directly, because the list observation restarts off a change to this
     /// struct and nothing else.
@@ -183,8 +193,17 @@ struct TodoQuery: Hashable {
         return grouping
     }
 
-    /// How far ahead `.upcoming` looks.
-    static let upcomingHorizonDays = 14
+    /// Whether carried-over work is something this list has an opinion about.
+    var canHoldOverdue: Bool {
+        selection == .smart(.today) || selection == .smart(.upcoming)
+    }
+
+    /// How many days after today `.upcoming` holds, on top of today itself.
+    ///
+    /// It began tomorrow and ran a fortnight, so getting ready for the week
+    /// meant reading two lists, or Anytime with everything months off in it. A
+    /// week, because that is also as far as days are given a heading each.
+    static let upcomingDays = 7
 
     /// Completed items older than this drop out of the Logbook.
     static let logbookHorizonDays = 30

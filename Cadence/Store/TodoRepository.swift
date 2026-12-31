@@ -525,7 +525,8 @@ enum TodoRepository {
     static func predicate(for query: TodoQuery, now: Date, calendar: Calendar) -> Predicate {
         let startOfToday = calendar.startOfDay(for: now)
         let endOfToday = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now
-        let horizon = calendar.date(byAdding: .day, value: TodoQuery.upcomingHorizonDays, to: startOfToday) ?? now
+        // Today and the days after it, so the last of them is in.
+        let horizon = calendar.date(byAdding: .day, value: TodoQuery.upcomingDays + 1, to: startOfToday) ?? now
         let logbookCutoff = calendar.date(byAdding: .day, value: -TodoQuery.logbookHorizonDays, to: startOfToday) ?? now
 
         var clauses: [String] = []
@@ -534,41 +535,29 @@ enum TodoRepository {
         let available = "status IN ('todo', 'doing') AND (deferAt IS NULL OR deferAt <= :now)"
 
         switch query.selection {
-        case .smart(.today):
+        case .smart(.today), .smart(.upcoming):
+            // One list and how far it goes: whatever is in Today is in Upcoming.
+            let end = query.selection == .smart(.today) ? endOfToday : horizon
             // Only the dated branch narrows. A task carried over from last
             // week but dragged onto today's calendar, or one with a clock
             // running on it, is today's work whatever its date says — so the
             // other two branches hold it either way.
             let dated = query.showsOverdue
-                ? "dueAt IS NOT NULL AND dueAt < :endOfToday"
-                : "dueAt IS NOT NULL AND dueAt >= :startOfToday AND dueAt < :endOfToday"
+                ? "dueAt IS NOT NULL AND dueAt < :end"
+                : "dueAt IS NOT NULL AND dueAt >= :startOfToday AND dueAt < :end"
             clauses.append("""
                 \(available) AND (
                   (\(dated))
                   OR status = 'doing'
                   OR EXISTS (
                     SELECT 1 FROM time_block b
-                    WHERE b.taskID = task.id AND b.startAt >= :startOfToday AND b.startAt < :endOfToday
+                    WHERE b.taskID = task.id AND b.startAt >= :startOfToday AND b.startAt < :end
                   )
                 )
                 """)
             args["now"] = now
             args["startOfToday"] = startOfToday
-            args["endOfToday"] = endOfToday
-
-        case .smart(.upcoming):
-            clauses.append("""
-                \(available) AND (
-                  (dueAt IS NOT NULL AND dueAt >= :endOfToday AND dueAt < :horizon)
-                  OR EXISTS (
-                    SELECT 1 FROM time_block b
-                    WHERE b.taskID = task.id AND b.startAt >= :endOfToday AND b.startAt < :horizon
-                  )
-                )
-                """)
-            args["now"] = now
-            args["endOfToday"] = endOfToday
-            args["horizon"] = horizon
+            args["end"] = end
 
         case .smart(.anytime):
             // The catch-all: everything still open, deferred items included,

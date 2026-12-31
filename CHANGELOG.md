@@ -13,6 +13,16 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Upcoming is the one list to keep open.** It now starts with today, and
+  anything late, and goes on through the next seven days, a day at a time. It
+  used to leave today out, so getting ready for the week meant going back and
+  forth between two lists. Whatever is further off stays in Anytime until it is
+  a week away.
+- **The menu bar's Today is only today.** Tomorrow and after are under Upcoming,
+  next to it in the switcher, where each day has its own heading: before, a task
+  later in the week said "All day" without saying which.
+- Grouped by day, next month no longer appears ahead of the days before it.
+
 ## 0.17.0 — 2026-12-31
 
 - **Your tasks in Claude, on your phone and on the web.** With your tasks on a

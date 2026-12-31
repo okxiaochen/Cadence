@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The agenda behind the status item: everything scheduled, grouped into
-/// Today, Tomorrow and Upcoming.
+/// The popover behind the status item: today, the week ahead day by day, or
+/// any one list.
 struct MenuBarView: View {
     @Environment(AppModel.self) private var model
     @Environment(Preferences.self) private var preferences
@@ -42,7 +42,7 @@ struct MenuBarView: View {
 
     private var agenda: some View {
         Group {
-            if case .list = model.menuBarScope {
+            if model.menuBarScope.agendaDays == nil {
                 scopedList
             } else if sections.isEmpty {
                 empty
@@ -195,6 +195,7 @@ struct MenuBarView: View {
     private var scopeMenu: some View {
         Menu {
             Button("Today") { model.menuBarScope = .agenda }
+            Button(SmartList.upcoming.title) { model.menuBarScope = .list(.smart(.upcoming)) }
 
             if !model.projects.isEmpty {
                 Divider()
@@ -213,7 +214,7 @@ struct MenuBarView: View {
             // The rest of the sidebar's lists, which cost nothing to offer
             // once a list can be shown here at all.
             Divider()
-            ForEach([SmartList.upcoming, .anytime, .stalled], id: \.self) { list in
+            ForEach([SmartList.anytime, .stalled], id: \.self) { list in
                 Button(list.title) { model.menuBarScope = .list(.smart(list)) }
             }
         } label: {
@@ -315,7 +316,7 @@ struct MenuBarView: View {
 
     /// A project or tag, flat and in date order.
     ///
-    /// No day headers, unlike the agenda. The agenda is a schedule, where
+    /// No day headers, unlike Today and Upcoming. Those are a schedule, where
     /// "Tomorrow" is the thing you are reading for; a project is a body of
     /// work where most tasks have no date at all, and bucketing it would be
     /// six headers over nine rows in a 320pt window.
@@ -373,7 +374,9 @@ struct MenuBarView: View {
             Image(systemName: "calendar")
                 .font(.title2)
                 .foregroundStyle(.tertiary)
-            Text("Nothing scheduled")
+            Text(model.menuBarScope == .agenda
+                 ? "Nothing left today"
+                 : "Nothing in the next \(TodoQuery.upcomingDays) days")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }

@@ -294,7 +294,7 @@ final class WebBridge {
             "resolvedGrouping": query.resolvedGrouping.rawValue,
             "sort": query.sort.rawValue,
             "showsCompleted": query.showsCompleted,
-            "isToday": query.selection == .smart(.today),
+            "canHoldOverdue": query.canHoldOverdue,
             "isEmpty": model.isEmpty,
             "chips": chips,
             "groupings": TodoGrouping.allCases.map { ["id": $0.rawValue, "title": $0.title] },

@@ -112,7 +112,7 @@
     if (query.resolvedGrouping !== 'none' && grouping) parts.push('By ' + grouping.title.toLowerCase());
     if (query.sort !== 'manual' && sort) parts.push('sorted by ' + sort.title.toLowerCase());
     if (query.showsCompleted) parts.push('with completed');
-    if (query.isToday && !C.state.prefs.showsOverdue) parts.push('today only');
+    if (query.canHoldOverdue && !C.state.prefs.showsOverdue) parts.push('without overdue');
     return parts.join(', ');
   }
 
@@ -270,12 +270,12 @@
     }
     items.push({ separator: true });
     items.push({ label: 'Show Completed', checked: query.showsCompleted, action: () => C.call('setShowsCompleted', { value: !query.showsCompleted }) });
-    if (query.isToday) {
+    if (query.canHoldOverdue) {
       const shows = C.state.prefs.showsOverdue;
       items.push({ label: 'Show Overdue', checked: shows, action: () => C.call('setShowsOverdue', { value: !shows }) });
     }
     items.push({ separator: true }, {
-      note: `Remembered for ${query.title}.` + (query.isToday ? ' Overdue applies to the menu bar too.' : ''),
+      note: `Remembered for ${query.title}.` + (query.canHoldOverdue ? ' Overdue applies to Today, Upcoming and the menu bar.' : ''),
     });
     C.openMenu({ rect: node.getBoundingClientRect(), align: 'end' }, items);
   };

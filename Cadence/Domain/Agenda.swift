@@ -52,15 +52,17 @@ struct AgendaSection: Identifiable, Hashable {
     var kind: Kind
     var title: String
     var items: [AgendaItem]
+    /// The one day this is, where each has a section to itself.
+    var day: Date?
 
-    var id: String { kind.rawValue }
+    var id: String { day.map { ISO.string($0) } ?? kind.rawValue }
 }
 
-/// Turns scheduled work into the three groups the menu bar shows. Pure, so the
-/// grouping can be tested without a status item or a database.
+/// Turns scheduled work into the groups the menu bar and `cadence agenda` show.
+/// Pure, so the grouping can be tested without a status item or a database.
 enum AgendaBuilder {
 
-    /// How far `upcoming` looks ahead.
+    /// How far `cadence agenda` looks ahead when it is not told.
     static let upcomingDays = 14
 
     static func sections(
@@ -105,6 +107,36 @@ enum AgendaBuilder {
             AgendaSection(kind: .upcoming, title: "Upcoming", items: upcoming)
         ]
         .filter { !$0.items.isEmpty }
+    }
+
+    /// What the menu bar shows: what has run out of time, today, and then the
+    /// `count` days after it under a heading each.
+    ///
+    /// A heading each because a row has no room to say which day it is on. The
+    /// days past tomorrow shared one, and a task with no time of day said "All
+    /// day" there without saying which.
+    static func days(
+        _ count: Int,
+        from items: [AgendaItem],
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> [AgendaSection] {
+        let startOfToday = calendar.startOfDay(for: now)
+        let overdue = items.filter { $0.isOverdue(now, calendar: calendar) }
+        let ahead = Dictionary(grouping: items.filter { !$0.isOverdue(now, calendar: calendar) }) { $0.day }
+
+        let days = (0...max(0, count)).compactMap { offset -> AgendaSection? in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: startOfToday),
+                  let items = ahead[day]
+            else { return nil }
+            return AgendaSection(
+                kind: offset == 0 ? .today : offset == 1 ? .tomorrow : .upcoming,
+                title: DayBucket.day(day).title(now: now, calendar: calendar),
+                items: items,
+                day: day
+            )
+        }
+        return (overdue.isEmpty ? [] : [AgendaSection(kind: .overdue, title: "Overdue", items: overdue)]) + days
     }
 
     static func items(

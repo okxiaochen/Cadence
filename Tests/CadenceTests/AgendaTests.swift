@@ -307,6 +307,47 @@ final class AgendaTests: XCTestCase {
         )
     }
 
+    /// Late, today, and one heading for each day that has something on it.
+    func testTheMenuBarGivesEachDayAHeading() {
+        let items = AgendaBuilder.items(
+            blocks: [block("Yesterday", day: 4, from: 9, to: 10), block("Later", day: 5, from: 14, to: 15)],
+            allDay: [allDay("Tomorrow", day: 6), allDay("Saturday", day: 8),
+                     allDay("A week off", day: 12), allDay("Too far", day: 13)],
+            calendar: calendar
+        )
+        let titles = { (days: Int) in
+            AgendaBuilder.days(days, from: items, now: self.now, calendar: self.calendar).map(\.title)
+        }
+        XCTAssertEqual(titles(0), ["Overdue", "Today"], "Today is only today")
+        XCTAssertEqual(titles(7), ["Overdue", "Today", "Tomorrow", "Sat, Aug 8", "Wed, Aug 12"])
+
+        let week = AgendaBuilder.days(7, from: items, now: now, calendar: calendar)
+        XCTAssertEqual(Set(week.map(\.id)).count, week.count, "two days must not share an id")
+    }
+
+    @MainActor
+    func testTheBadgeCountsAsFarAsTheListGoes() async throws {
+        let items = AgendaBuilder.items(
+            blocks: [block("Yesterday", day: 4, from: 9, to: 10)],
+            allDay: [allDay("Today", day: 5), allDay("A week off", day: 12), allDay("Too far", day: 13)],
+            calendar: calendar
+        )
+        let model = try model(items)
+        for days in [0, 7] {
+            XCTAssertEqual(
+                model.todayRemainingCount(days: days, now: now, calendar: calendar),
+                AgendaBuilder.days(days, from: items, now: now, calendar: calendar).flatMap(\.items).count
+            )
+        }
+    }
+
+    func testOnlyTodayAndUpcomingAreASchedule() {
+        XCTAssertEqual(MenuBarScope.agenda.agendaDays, 0)
+        XCTAssertEqual(MenuBarScope.list(.smart(.upcoming)).agendaDays, 7)
+        XCTAssertNil(MenuBarScope.list(.smart(.anytime)).agendaDays)
+        XCTAssertNil(MenuBarScope.list(.project("p1")).agendaDays)
+    }
+
     @MainActor
     func testTheBadgeCountsOverdueWhileTheSectionIsShown() async throws {
         let model = try model(yesterdayAndAhead)

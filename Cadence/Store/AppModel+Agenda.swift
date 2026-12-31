@@ -55,25 +55,28 @@ extension AppModel {
         restartAgendaObservation()
     }
 
+    /// What the popover shows while it is pointed at a schedule.
     func agendaSections(now: Date = Date()) -> [AgendaSection] {
-        AgendaBuilder.sections(from: agendaItems, now: now)
+        AgendaBuilder.days(menuBarScope.agendaDays ?? 0, from: agendaItems, now: now)
     }
 
-    /// Open work left for today, for the status item.
+    /// Open work left for today, and for the `days` after it when asked, for
+    /// the status item.
     ///
     /// `includingOverdue` follows the agenda's own Overdue section: with it
     /// collapsed the badge counts only what is still ahead today, so putting
     /// the section away actually puts the number away too.
     func todayRemainingCount(
         includingOverdue: Bool = true,
+        days: Int = 0,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> Int {
-        let startOfTomorrow = calendar.date(
-            byAdding: .day, value: 1, to: calendar.startOfDay(for: now)
+        let end = calendar.date(
+            byAdding: .day, value: days + 1, to: calendar.startOfDay(for: now)
         ) ?? now
         return agendaItems.filter { item in
-            guard item.day < startOfTomorrow, !item.todo.isCompleted else { return false }
+            guard item.day < end, !item.todo.isCompleted else { return false }
             return includingOverdue || !item.isOverdue(now, calendar: calendar)
         }.count
     }
@@ -99,7 +102,9 @@ extension AppModel {
         guard isTimingAnything else {
             return AppModel.statusItemCount(
                 scope: menuBarScope,
-                scopedRows: menuBarRows.count,
+                scopedRows: menuBarScope.agendaDays.map {
+                    todayRemainingCount(includingOverdue: includingOverdue, days: $0)
+                } ?? menuBarRows.count,
                 todayRemaining: todayRemainingCount(includingOverdue: includingOverdue)
             )
         }
@@ -164,14 +169,14 @@ extension AppModel {
     }
 
     /// Open work in the chosen list, newest commitments first. Empty while the
-    /// scope is `.agenda`, which has its own observation already.
+    /// scope is a schedule, which has its own observation already.
     ///
     /// A separate query rather than a reuse of `query`: the window's list
     /// follows what you clicked in the sidebar, and the menu bar must not move
     /// when you click something there — the whole point of it is that it says
     /// the same thing whatever the app is showing.
     func restartMenuBarObservation() {
-        guard case .list(let selection) = menuBarScope else {
+        guard menuBarScope.agendaDays == nil, case .list(let selection) = menuBarScope else {
             menuBarCancellable = nil
             menuBarRows = []
             return
@@ -260,7 +265,14 @@ extension AppModel {
     /// it — so the header answers the question the list raises instead: how
     /// much is in here, and how much of it is late.
     func menuBarScopeSummary(now: Date = Date(), calendar: Calendar = .current) -> ScopeSummary {
-        ScopeSummary(rows: menuBarRows, now: now, calendar: calendar)
+        guard let days = menuBarScope.agendaDays else {
+            return ScopeSummary(rows: menuBarRows, now: now, calendar: calendar)
+        }
+        let all = todayRemainingCount(includingOverdue: true, days: days, now: now, calendar: calendar)
+        let ahead = todayRemainingCount(includingOverdue: false, days: days, now: now, calendar: calendar)
+        return Preferences.shared.showsOverdue
+            ? ScopeSummary(total: all, late: all - ahead)
+            : ScopeSummary(total: ahead, late: 0)
     }
 
     /// Pure, so what the header says can be tested without a database or the

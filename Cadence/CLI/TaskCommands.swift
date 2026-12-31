@@ -156,7 +156,9 @@ enum TaskCommands {
 
                 Today holds what is due today, what is scheduled today, what is \
                 being timed, and — unless --no-overdue — work carried over from \
-                earlier days.
+                earlier days. Upcoming is all of that and the next seven days, \
+                so it is the one to read when planning. Anytime is everything \
+                open, however far off and dated or not.
                 """,
             arguments: [
                 .option("list", "name", "A smart list.",
@@ -169,7 +171,7 @@ enum TaskCommands {
                 .option("sort", "by", "Order within each group.", choices: TodoSort.allCases.map(\.rawValue), default: "manual"),
                 .option("limit", "n", "Stop after this many."),
                 .flag("completed", "Include finished tasks."),
-                .flag("no-overdue", "Leave work carried over from earlier days out of Today."),
+                .flag("no-overdue", "Leave work carried over from earlier days out of Today and Upcoming."),
                 .flag("flat", "One line per task, no section headings.")
             ],
             examples: [

@@ -301,13 +301,57 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(titles, ["Available"])
     }
 
-    func testUpcomingExcludesTodayAndTheDistantFuture() throws {
-        try insert("Today", dueAt: now)
-        try insert("In three days", dueAt: calendar.date(byAdding: .day, value: 3, to: now)!)
-        try insert("In three months", dueAt: calendar.date(byAdding: .day, value: 90, to: now)!)
+    /// Everything in Today and the seven days after it, the last one included.
+    func testUpcomingIsTodayAndTheWeekAfterIt() throws {
+        for (title, days) in [("Late", -3), ("Today", 0), ("In a week", 7), ("In eight days", 8)] {
+            try insert(title, dueAt: calendar.date(byAdding: .day, value: days, to: now)!)
+        }
+        try insert("In progress", status: .doing)
+        try insert("Undated")
 
-        let titles = try fetch(TodoQuery(selection: .smart(.upcoming))).map(\.todo.title)
-        XCTAssertEqual(titles, ["In three days"])
+        var query = TodoQuery(selection: .smart(.upcoming))
+        let upcoming = try fetch(query).map(\.todo.title)
+        XCTAssertEqual(Set(upcoming), ["Late", "Today", "In a week", "In progress"])
+        let today = try fetch(TodoQuery(selection: .smart(.today))).map(\.todo.title)
+        XCTAssertTrue(Set(upcoming).isSuperset(of: today), "Today is the start of Upcoming")
+
+        query.showsOverdue = false
+        XCTAssertEqual(
+            Set(try fetch(query).map(\.todo.title)), ["Today", "In a week", "In progress"],
+            "putting overdue away puts it away here too"
+        )
+    }
+
+    /// The last week of December, when the first of the month after is also one
+    /// of the days with a heading of its own.
+    func testAMonthComesAfterTheDaysInIt() {
+        let newYearsEve = calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 9))!
+        let rows = [1, 2, 8, 40].map { days in
+            TodoDetail(todo: Todo(
+                title: "\(days)", dueAt: calendar.date(byAdding: .day, value: days, to: newYearsEve)!
+            ))
+        }
+        var query = TodoQuery(selection: .smart(.anytime))
+        query.grouping = .day
+        let sections = TodoGrouper.sections(rows: rows, query: query, now: newYearsEve, calendar: calendar)
+        XCTAssertEqual(sections.flatMap(\.items).map(\.todo.title), ["1", "2", "8", "40"])
+    }
+
+    func testTheRestOfThisMonthComesBeforeTheNext() {
+        let rows = [15, 40].map { days in
+            TodoDetail(todo: Todo(title: "\(days)", dueAt: calendar.date(byAdding: .day, value: days, to: now)!))
+        }
+        var query = TodoQuery(selection: .smart(.anytime))
+        query.grouping = .day
+        let sections = TodoGrouper.sections(rows: rows, query: query, now: now, calendar: calendar)
+        XCTAssertEqual(sections.flatMap(\.items).map(\.todo.title), ["15", "40"])
+    }
+
+    /// Nowhere to add a task that would then not be in the list.
+    func testUpcomingOffersOnlyTheDaysItHolds() {
+        let sections = daySections([])
+        XCTAssertEqual(sections.count, TodoQuery.upcomingDays + 1)
+        XCTAssertTrue(sections.allSatisfy { $0.date != nil && $0.acceptsQuickAdd })
     }
 
     func testLogbookShowsRecentlyCompletedOnly() throws {

@@ -11,9 +11,8 @@ enum ViewCommands {
             path: ["agenda"],
             summary: "What is scheduled, in time order.",
             discussion: """
-                The same grouping the menu bar shows: anything that has run out \
-                of time leads the list in its own Overdue section, then today, \
-                tomorrow, and the days after.
+                Anything that has run out of time leads the list in its own \
+                Overdue section, then today, tomorrow, and the days after.
 
                 Within a day, work with no time of day is ordered by the manual \
                 order the list is arranged in — not by title, which reads as \

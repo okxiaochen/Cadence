@@ -89,7 +89,10 @@ enum TodoGrouper {
                     buckets.insert(.day(day))
                 }
             }
-            buckets.insert(.laterThisMonth)
+            // Not in Upcoming, which ends with the last of those days: a task
+            // added under "Rest of August" would not be in the list it was
+            // typed into.
+            if query.selection != .smart(.upcoming) { buckets.insert(.laterThisMonth) }
 
             return buckets
                 .map { bucket in
@@ -201,7 +204,7 @@ enum DayBucket: Hashable {
     case none
 
     /// Days further out than this collapse into month buckets.
-    static let namedDayHorizon = 7
+    static let namedDayHorizon = TodoQuery.upcomingDays
 
     init(for date: Date?, now: Date, calendar: Calendar) {
         guard let date else { self = .none; return }
@@ -288,14 +291,21 @@ enum DayBucket: Hashable {
         }
     }
 
-    /// Sections are ordered chronologically, with undated work last.
+    /// Days, then what is left of this month, then the months, with undated
+    /// work last.
+    ///
+    /// Each kind has a stretch of its own, wider than any date. A month went by
+    /// its first day, so in the last week of December "January" tied with the
+    /// 1st and came out ahead of the 2nd; and the rest of this month came after
+    /// every month that follows it.
     var sortKey: Double {
-        switch self {
+        let stretch = 1e11
+        return switch self {
         case .pastDue: -1
         case .day(let date): date.timeIntervalSince1970
-        case .laterThisMonth: Date.distantFuture.timeIntervalSince1970 - 3
-        case .month(let date): date.timeIntervalSince1970
-        case .none: Date.distantFuture.timeIntervalSince1970
+        case .laterThisMonth: stretch
+        case .month(let date): 2 * stretch + date.timeIntervalSince1970
+        case .none: 4 * stretch
         }
     }
 }

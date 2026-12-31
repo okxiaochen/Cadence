@@ -386,8 +386,16 @@ scoped header answers how much is in there and how much is late instead.
 A running timer still displaces the count whatever the scope — it is the
 thing costing you something right now.
 
-`Preferences.showsOverdue` is one flag across three surfaces: the Today list,
-the menu bar agenda, and the counts both carry. Each applies its own reading of
+**Upcoming holds Today.** It is what is late, today, and the seven days after
+(`TodoQuery.upcomingDays`), in the window, the menu bar, the command and an AI
+alike. It began tomorrow once, and the user could not plan a week without
+reading two lists. In the menu bar those two are a schedule
+(`MenuBarScope.agendaDays`) and everything else is a flat list; Today there is
+only today, because it went on for a fortnight under that name and was not
+found.
+
+`Preferences.showsOverdue` is one flag across every surface: the Today and
+Upcoming lists, the menu bar agenda, and the counts they carry. Each applies its own reading of
 "late" — the menu bar also puts away a block that ran out earlier today, the
 list does not, because a list of today's work that drops this morning's 10:00
 at 10:30 is hiding today. Write it through `AppModel.showsOverdue`, never

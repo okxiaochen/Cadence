@@ -433,6 +433,24 @@ check('a window too narrow for the sidebar gives it up and keeps the layout whol
   expect(await measure(), wide, 'back at full width');
 });
 
+check('Upcoming starts with today and goes on for a week, a day at a time', async () => {
+  const ids = (s) => s.sections.flatMap((section) => section.items.map((item) => item.id));
+  const today = await state();
+  expect(today.query.selection, 'smart.today', 'the list the checks start on');
+  try {
+    await page.click('.sb-item[data-list="smart.upcoming"]');
+    const s = await until((now) => now.query.selection === 'smart.upcoming' && now.sections.length > 1, 'Upcoming');
+    ok(ids(today).every((id) => ids(s).includes(id)), 'something in Today is not in Upcoming');
+    const days = s.sections.filter((section) => section.date);
+    expect(days.length, 8, 'today and the seven days after it');
+    expect(days.slice(0, 2).map((section) => section.title), ['Today', 'Tomorrow'], 'the first two');
+    await page.waitForFunction(() => document.querySelectorAll('.section-head').length >= 8);
+  } finally {
+    await call('setSelection', { key: 'smart.today' });
+    await until((now) => now.query.selection === 'smart.today', 'back on Today');
+  }
+});
+
 check('a phone shows one thing at a time, and nothing wider than itself', async () => {
   const s = await state();
   const subject = task(s, 'Book the dentist');
@@ -671,7 +689,8 @@ check('a new day keeps a block\'s hour, a typed time keeps its day, and any time
     // The day after tomorrow, by its square in the month.
     await page.click('.detail [data-action="prop-when"]');
     const target = new Date(); target.setHours(0, 0, 0, 0); target.setDate(target.getDate() + 2);
-    if (target.getDate() <= 2) await page.click('.date-picker [data-step="1"]');
+    // It opens on the month the task is in, which is tomorrow's by now.
+    if (target.getDate() === 1) await page.click('.date-picker [data-step="1"]');
     await page.click(`.date-picker .days [data-day="${target.getTime()}"]:not(.out)`);
     // From here the task is read off the open panel: it is no longer today's.
     await until((s) => s.detail && s.detail.block && clock(s.detail.block.start) === at(2, '09:20'), 'the day clicked in the month');
