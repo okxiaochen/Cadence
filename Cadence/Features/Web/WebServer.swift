@@ -539,6 +539,16 @@ final class WebServer {
                 json(WebReply.make(error: error.localizedDescription), status: "409 Conflict")
             }
 
+        case ("POST", "/api/calendar"):
+            guard sharing.sync != nil, let device else {
+                return json(WebReply.make(error: "This Cadence is not a server."), status: "404 Not Found")
+            }
+            guard let events = try? JSONDecoder().decode([SharedEvent].self, from: request.body), events.count <= 20_000 else {
+                return json(WebReply.make(error: "Not a calendar."), status: "400 Bad Request")
+            }
+            SharedCalendar.shared.take(events, from: device.id)
+            json("{\"ok\":true}")
+
         case ("GET", "/api/state"):
             json(bridge.stateJSON)
 

@@ -815,6 +815,12 @@ Traps:
   it can take 47 seconds. `sync-test.py` freezes the server to check it.
 - `plutil -insert` rewrites `Info.plist` without its comments. Edit it by hand.
 
+**Apple's calendars reach other devices only by being sent** (`SharedCalendar`,
+`POST /api/calendar`): a server has no EventKit, so an iPad that had shown the
+Mac's meetings lost them when the tasks moved to one. Whole each time, in a file
+beside the database and not in it, dropped with the device that sent it, and
+**off until asked for** — it puts the titles of meetings on a server.
+
 **Settings › Devices is about whichever machine the devices open.** With a server
 that is the server: the panel asks it for its list and its codes
 (`/api/devices`, for a device that is already in). In 0.16.0 it went on offering

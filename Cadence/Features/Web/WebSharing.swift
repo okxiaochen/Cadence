@@ -131,7 +131,9 @@ final class WebSharing {
         self.listensBeyondLoopback = listensBeyondLoopback
         self.address = address
         access = .network
+        SharedCalendar.shared.open(besideDatabaseAt: ledger.file)
         reload()
+        SharedCalendar.shared.keepOnly(Set(devices.map(\.id)))
         restart()
     }
 
@@ -230,6 +232,7 @@ final class WebSharing {
         if contents.devices != devices {
             devices = contents.devices
             reindex()
+            SharedCalendar.shared.keepOnly(Set(devices.map(\.id)))
         }
         if contents.pairing != pairing { pairing = contents.pairing }
     }
@@ -276,6 +279,7 @@ final class WebSharing {
         changing {
             handoffCodes[device.id] = nil
             devices.removeAll { $0.id == device.id }
+            if ledger != nil { SharedCalendar.shared.keepOnly(Set(devices.map(\.id))) }
             reindex()
             save()
         }

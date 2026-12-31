@@ -120,6 +120,17 @@ check("and what it files on the server comes back", lambda: "From the server's s
 call(APP, "undo", {})
 check("undoing it in the window takes it off the server", lambda: "From the window" not in titles(server) and agree())
 
+# A server starts itself again when it first hears whose tasks it has, and an
+# exchange that meets that should not cost anybody five seconds.
+run("docker", "stop", "-t", "0", NAME)
+call(APP, "createTask", {"text": "While it was starting"})
+time.sleep(0.4)
+run("docker", "start", NAME)
+check("a server that was only starting again is caught up with in a moment",
+      lambda: "While it was starting" in titles(server), 4)
+sync("now")
+check("and both are the same after it", agree)
+
 run("docker", "stop", "-t", "2", NAME)
 # Usually the connection is closed and the app knows in a second. Now and then
 # nobody closes it, as when a machine loses its power, and then only the time a

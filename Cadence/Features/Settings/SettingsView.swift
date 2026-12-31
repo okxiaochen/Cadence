@@ -130,6 +130,7 @@ private struct PlanningSettings: View {
 
 private struct CalendarSettings: View {
     @Environment(AppModel.self) private var model
+    @Environment(SyncEngine.self) private var sync
     @Environment(Preferences.self) private var preferences
 
     var body: some View {
@@ -150,6 +151,7 @@ private struct CalendarSettings: View {
                                         preferences.hiddenCalendarIDs.insert(source.id)
                                     }
                                     model.refreshBusyEvents()
+                                    sync.calendarChanged()
                                 }
                             )) {
                                 HStack(spacing: 6) {
@@ -169,6 +171,22 @@ private struct CalendarSettings: View {
                             model.refreshBusyEvents()
                         }
                     }
+                }
+            }
+
+            // Only a Mac can read these calendars. A phone that opens the server
+            // has what the Mac has told it and nothing else.
+            if sync.server != nil {
+                Section("On your other devices") {
+                    Toggle("Show these calendars there too", isOn: Binding(
+                        get: { sync.sharesCalendar }, set: { sync.sharesCalendar = $0 }
+                    ))
+                    .disabled(model.eventKit.access != .authorized)
+                    Text("Sends the titles and times of events in the calendars switched on above to your server, "
+                         + "from last month to four months ahead, and keeps them up to date while this Mac is on. "
+                         + "Switched off, the server forgets them.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
 

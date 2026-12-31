@@ -57,7 +57,7 @@ def docker(*a):
 
 def strangers():
     for method, path in [("GET", "/api/state"), ("GET", "/api/version"), ("GET", "/api/sync?after=0"), ("POST", "/api/sync"),
-                         ("POST", "/api/call"), ("POST", "/api/handoff"), ("GET", "/api/devices"), ("POST", "/api/devices/add"), ("POST", "/api/devices/remove"), ("GET", "/js/core.js"), ("GET", "/app.css"),
+                         ("POST", "/api/call"), ("POST", "/api/handoff"), ("POST", "/api/calendar"), ("GET", "/api/devices"), ("POST", "/api/devices/add"), ("POST", "/api/devices/remove"), ("GET", "/js/core.js"), ("GET", "/app.css"),
                          ("GET", "/debug/sharing"), ("POST", "/debug/pair"), ("GET", "/../../etc/passwd"), ("GET", "/devices.json")]:
         status, _, body = ask(method, path, {} if method == "POST" else None)
         # Fly tidies `..` away before asking, and answers for itself.
@@ -160,9 +160,19 @@ try:
     ask("POST", "/api/devices/remove", {"id": ninth}, Cookie=mine, Origin=ADDRESS)
     check("and it can", len(json.loads(ask("GET", "/api/devices", Cookie=mine)[2])["devices"]) == 8)
 
+    noon = int(time.time()) // 86400 * 86400 + 72000 - 978307200   # as Swift writes a date
+    meeting = [{"title": "Standup <b>x</b>", "start": noon, "end": noon + 1800, "isAllDay": False, "color": "#FF0000"}]
+    busy = lambda who: [e["title"] for e in json.loads(ask("GET", "/api/state", Cookie=who)[2])["calendar"]["busy"]]
+    check("a Mac's meetings are taken in", ask("POST", "/api/calendar", meeting, Cookie=mine, Origin=ADDRESS)[0] == 200)
+    time.sleep(0.4)
+    check("and are on the other devices", busy(others[0]) == ["Standup <b>x</b>"], busy(others[0]))
+    check("which are not told to look for a permission", json.loads(ask("GET", "/api/state", Cookie=mine)[2])["calendar"]["access"] == "none")
+
     device = next(d["id"] for d in json.loads(inside("device", "list", "--json"))["devices"] if d["name"] == "Check")
     inside("device", "remove", device)
     check("a removed device is out at once", ask("GET", "/api/state", Cookie=mine)[0] == 401)
+    time.sleep(0.4)
+    check("and its meetings with it", busy(others[0]) == [], busy(others[0]))
     check("and is told so even with much to say", ask("POST", "/api/sync", b"x" * 3_000_000, Cookie=mine)[0] == 401)
     check("it never fell over", docker("inspect", "-f", "{{.RestartCount}} {{.State.Running}}", NAME).strip() == "0 true")
 finally:

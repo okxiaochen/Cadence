@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import EventKit
 import Foundation
 import GRDB
 import Network
@@ -38,6 +39,21 @@ final class SyncEngine {
     /// Rows changed here that the server has not been told of.
     private(set) var waiting = 0
     var server: String? { link?.server }
+
+    /// Whether the server is told what is on this Mac's calendars, so that a
+    /// phone can show it. See `SharedCalendar`. Off until asked for.
+    var sharesCalendar = UserDefaults.standard.bool(forKey: "serverSharesCalendar") {
+        didSet {
+            guard sharesCalendar != oldValue else { return }
+            UserDefaults.standard.set(sharesCalendar, forKey: "serverSharesCalendar")
+            calendarIsStale = true
+            shareCalendar()
+        }
+    }
+    /// Something about the calendar may be news to the server.
+    @ObservationIgnored private var calendarIsStale = true
+    @ObservationIgnored private var calendarShared: (day: Date, events: [SharedEvent])?
+    @ObservationIgnored private var sharing: Task<Void, Never>?
 
     private var link: Link?
     @ObservationIgnored private let model: AppModel
@@ -85,7 +101,46 @@ final class SyncEngine {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.cameBack() } })
 
+        // Every change to any calendar, and every change to which are shown.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: .EKEventStoreChanged, object: model.eventKit.store, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.calendarChanged() } })
+
         if link != nil { begin() }
+    }
+
+    func calendarChanged() {
+        calendarIsStale = true
+        // A subscribed calendar refreshing is a burst of these.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            MainActor.assumeIsolated { self?.shareCalendar() }
+        }
+    }
+
+    /// Sends the calendar if the server may not have it as it is. Asked every
+    /// time the server has just been heard from, which is what makes it try
+    /// again after a while offline and move the window on at midnight.
+    private func shareCalendar() {
+        guard let link, sharing == nil else { return }
+        let today = Calendar.current.startOfDay(for: Date())
+        guard calendarIsStale || calendarShared?.day != today else { return }
+        let events: [SharedEvent] = !sharesCalendar ? [] : model.eventKit
+            .fetch(range: SharedEvent.window(around: today), hiddenCalendarIDs: Preferences.shared.hiddenCalendarIDs)
+            .map { .init(title: $0.title, start: $0.start, end: $0.end, isAllDay: $0.isAllDay, color: $0.colorHex) }
+        calendarIsStale = false
+        guard events != calendarShared?.events else { calendarShared?.day = today; return }
+        let session = session
+        sharing = Task { [weak self] in
+            var isThere = true
+            do {
+                _ = try await Self.ask(session, link, "/api/calendar", body: JSONEncoder().encode(events))
+            } catch {
+                isThere = false
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.sharing = nil
+            if isThere { self.calendarShared = (today, events) } else { self.calendarIsStale = true }
+        }
     }
 
     // MARK: - Joining and leaving
@@ -122,7 +177,14 @@ final class SyncEngine {
     }
 
     /// The tasks stay, all of them: they were always here.
+    ///
+    /// Its calendar does not: nobody would be keeping it up any more. If the
+    /// server cannot be reached to be told so, removing this Mac there does it.
     func leave() {
+        if let link, calendarShared?.events.isEmpty == false {
+            let session = session
+            Task { _ = try? await Self.ask(session, link, "/api/calendar", body: Data("[]".utf8)) }
+        }
         stop()
         link = nil
         try? FileManager.default.removeItem(at: file)
@@ -200,8 +262,10 @@ final class SyncEngine {
     }
 
     private func stop() {
-        exchanging?.cancel(); listening?.cancel(); retry?.cancel()
-        exchanging = nil; listening = nil; retry = nil
+        exchanging?.cancel(); listening?.cancel(); retry?.cancel(); sharing?.cancel()
+        exchanging = nil; listening = nil; retry = nil; sharing = nil
+        calendarShared = nil
+        calendarIsStale = true
         watching = nil
         again = false
     }
@@ -249,6 +313,7 @@ final class SyncEngine {
             failures = 0
             status = .upToDate(Date())
             listen()
+            shareCalendar()
             // What arrived belongs in this Mac's calendar and reminders too.
             if tookSomething { model.scheduleCalendarPublish() }
             if again { again = false; exchange() }
@@ -260,7 +325,9 @@ final class SyncEngine {
             listening?.cancel(); listening = nil
             status = .unreachable(error.localizedDescription)
             failures += 1
-            let wait = min(60, 5 * failures)
+            // The first two are soon: most are a server starting again, which it
+            // does when it is updated and when it first hears whose tasks it has.
+            let wait = failures < 3 ? failures : min(60, 5 * (failures - 2))
             retry?.cancel()
             retry = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(wait))
@@ -328,6 +395,7 @@ final class SyncEngine {
                     // `listening` set and nobody listening.
                     let answer = try JSONDecoder().decode(Answer.self, from: data)
                     guard !Task.isCancelled else { return }
+                    self?.shareCalendar()
                     if answer.seq != place.pulled {
                         self?.exchange()
                         // The exchange moves the place this asks from.

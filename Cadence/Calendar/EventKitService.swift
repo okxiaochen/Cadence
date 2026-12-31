@@ -86,10 +86,13 @@ final class EventKitService {
     /// Fetches busy events for `range`, skipping calendars the user hid.
     func load(range: DateInterval, hiddenCalendarIDs: Set<String>) {
         lastRange = range
-        guard access == .authorized else {
-            events = []
-            return
-        }
+        events = fetch(range: range, hiddenCalendarIDs: hiddenCalendarIDs)
+    }
+
+    /// The same, without putting it on the calendar: `SyncEngine` reads further
+    /// ahead than the week on screen.
+    func fetch(range: DateInterval, hiddenCalendarIDs: Set<String>) -> [BusyEvent] {
+        guard access == .authorized else { return [] }
         if sources.isEmpty { loadSources() }
 
         let calendars = store.calendars(for: .event)
@@ -97,17 +100,14 @@ final class EventKitService {
             // Our own events are already known to us as blocks; counting them
             // again would make every scheduled task conflict with itself.
             .filter { $0.calendarIdentifier != managedCalendarID }
-        guard !calendars.isEmpty else {
-            events = []
-            return
-        }
+        guard !calendars.isEmpty else { return [] }
 
         let predicate = store.predicateForEvents(
             withStart: range.start,
             end: range.end,
             calendars: calendars
         )
-        events = store.events(matching: predicate)
+        return store.events(matching: predicate)
             .filter { $0.status != .canceled }
             .map { event in
                 BusyEvent(

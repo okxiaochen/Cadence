@@ -13,6 +13,13 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Your Mac's calendars on your phone and iPad.** With your tasks on a server,
+  turn on Settings › Calendars › Show these calendars there too, and your
+  meetings are on the calendar everywhere. It is off until you say so, because
+  it puts the titles of your meetings on your server.
+- A device that opens your server is no longer told to allow calendar access in
+  System Settings, where there is nothing to allow.
+
 ## 0.16.1 — 2026-12-30
 
 - **Add a phone or an iPad to your server from Settings › Devices.** With your

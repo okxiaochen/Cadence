@@ -89,7 +89,8 @@ final class UndoManager {
 }
 
 /// Apple Calendar and Reminders belong to a Mac. A Mac that syncs with this
-/// server goes on mirroring to its own; nothing here pretends to.
+/// server goes on mirroring to its own; nothing here pretends to. What its
+/// calendars say is here if it has chosen to send it (`SharedCalendar`).
 @MainActor
 @Observable
 final class EventKitService {
@@ -101,11 +102,21 @@ final class EventKitService {
     @ObservationIgnored var onStoreChanged: (() -> Void)?
     /// `denied`, so the calendar offers no button for asking.
     let access: Access = .denied
-    let events: [BusyEvent] = []
-    let busyIntervals: [DateInterval] = []
+    /// Worked out when asked for, so that what a Mac has just sent is drawn on
+    /// every device that is open.
+    var events: [BusyEvent] {
+        guard let range else { return [] }
+        return SharedCalendar.shared.events.filter { $0.start < range.end && $0.end >= range.start }
+    }
+    var busyIntervals: [DateInterval] {
+        FreeBusy.merge(events.filter { !$0.isAllDay && $0.end > $0.start }.map { DateInterval(start: $0.start, end: $0.end) })
+    }
+    private var range: DateInterval?
     let store = Store()
 
-    func load(range: DateInterval, hiddenCalendarIDs: Set<String>) {}
+    func load(range: DateInterval, hiddenCalendarIDs: Set<String>) {
+        if self.range != range { self.range = range }
+    }
     func requestAccess() async {}
 }
 

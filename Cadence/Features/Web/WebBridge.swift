@@ -447,7 +447,9 @@ final class WebBridge {
         let access: String
         switch model.eventKit.access {
         case .unknown: access = "unknown"
-        case .denied: access = "denied"
+        // On a server there is no permission to give, and telling an iPad to
+        // look in System Settings sends somebody to look for one.
+        case .denied: access = isOneDevices ? "none" : "denied"
         case .authorized: access = "authorized"
         }
 
