@@ -868,6 +868,29 @@ description of the app; this is a list of which commands are tools.
 - Times go out in the user's zone and every answer says what time it is. Given
   UTC, a model does the sum, and sometimes gets it wrong.
 
+### A widget on a phone
+
+`/widget` (`WidgetAccess`, `WebUI/widget/`). A widget has to come from an app,
+and one of ours would need a developer account or signing again every week, so
+it is a script for **Scripting**, an App Store app. The server zips the script
+when it is asked for; there is no built copy to go stale, and nothing in it
+about anybody's server.
+
+- Its key is a third kind, after a device's and an AI's, and opens the least:
+  `/api/widget` and the ticks. It is in somebody else's app. It belongs to the
+  device it was set up from and stops with it.
+- Nothing is typed: the page asks for a code while it is open, and the link that
+  opens the script carries it. Asked for beforehand, because iOS opens an app
+  from a press and not from an answer that comes after one.
+- Everything it shows is put into words by the server. What is late, which day,
+  what is next: a second copy of those rules in a script on a phone is one
+  nobody updates.
+- A tick stays in sight for ten minutes and can be taken back, by the widget
+  that made it.
+
+`scripts/widget-test.sh` runs the script in a stand-in written from Scripting's
+documentation. It does not know what iOS makes of the layout; only a phone does.
+
 `scripts/mcp-test.sh` is the protocol's own clients, a real browser and HTTPS;
 `scripts/public-test.py` is everybody who should not get in.
 

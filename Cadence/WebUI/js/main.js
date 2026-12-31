@@ -338,4 +338,11 @@
   // ---- Start ---------------------------------------------------------------
 
   if (!C.inApp) { C.listen(); C.offerHomeScreen(); }
+
+  // A widget opens the task that was pressed.
+  const wanted = new URLSearchParams(location.search).get('task');
+  if (wanted) {
+    history.replaceState(null, '', location.pathname);
+    C.call('inspect', { id: wanted });
+  }
 })();

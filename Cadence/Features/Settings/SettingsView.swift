@@ -862,7 +862,35 @@ private struct ServerDevices: View {
                 try? await Task.sleep(for: .seconds(offer == nil ? 10 : 2))
             }
         }
+        if let listing, let place = listing.widgetPage { widgets(listing.widgets ?? [], at: place) }
         if let listing, let place = listing.mcp { agents(listing.agents ?? [], at: place) }
+    }
+
+    /// Set up on the phone, where the app that draws it is.
+    @ViewBuilder
+    private func widgets(_ widgets: [WebSharing.Listing.Entry], at place: String) -> some View {
+        Section("Widget") {
+            LabeledContent("Open on the phone") {
+                Text(place)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+            ForEach(widgets) { widget in
+                LabeledContent {
+                    Button("Remove") { ask { try await sync.removeDevice(widget.id) } }
+                        .controlSize(.small)
+                } label: {
+                    Text(widget.name)
+                    Text("Added \(widget.added.formatted(date: .abbreviated, time: .omitted)) · "
+                         + "last here \(widget.lastSeen.formatted(.relative(presentation: .named)))")
+                }
+            }
+            Text("Today or Upcoming on the Home Screen of an iPhone or iPad, and on its Lock Screen. It is drawn by "
+                 + "Scripting, an app from the App Store. All it can do is read those two lists and tick what is on "
+                 + "them, and it goes when the device it was set up from is removed.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     /// Claude and the like, which come from their own maker's machines and so

@@ -13,6 +13,12 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Today and Upcoming on your iPhone's Home Screen.** With your tasks on a
+  server that is on the internet, open its address with `/widget` on the phone
+  and follow the four steps. Tick a task without opening anything; press one to
+  open it. There is one for the Lock Screen too. It is drawn by Scripting, an
+  app from the App Store, and can see those two lists and nothing else.
+
 ## 0.18.0 — 2026-12-31
 
 - **Upcoming is the one list to keep open.** It now starts with today, and

@@ -38,6 +38,17 @@ struct DeviceLedger {
         var refresh: [Token]
     }
 
+    /// A widget on a phone, drawn by somebody else's app. See `WidgetAccess`.
+    struct Widget: Codable, Identifiable, Equatable {
+        var id: String
+        var name: String
+        /// The device it was set up from, and goes with.
+        var device: String
+        var hash: String
+        var added: Date
+        var lastSeen: Date
+    }
+
     struct Token: Codable, Equatable {
         var hash: String
         var expires: Date?
@@ -73,6 +84,8 @@ struct DeviceLedger {
         /// and one that cannot be read is taken for an empty one — which would
         /// put every device out.
         var agents: [Agent]?
+        /// Optional for the same reason.
+        var widgets: [Widget]?
     }
 
     let file: URL

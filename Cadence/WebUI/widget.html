@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadence widget</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --text: #1d1d1f; --quiet: #6e6e73; --line: #d2d2d7; --accent: #0a84ff; --bad: #d70015; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1c1e; --text: #f5f5f7; --quiet: #98989d; --line: #3a3a3c; --bad: #ff453a; }
+  }
+  html, body { min-height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  main { width: min(380px, calc(100vw - 48px)); margin: 0 auto; padding: calc(40px + env(safe-area-inset-top)) 0 40px; }
+  h1 { font-size: 22px; font-weight: 650; margin: 0 0 8px; }
+  p { margin: 0; color: var(--quiet); }
+  ol { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 28px; }
+  li strong { display: block; font-weight: 600; margin-bottom: 2px; }
+  a.button {
+    display: block; margin-top: 12px; padding: 12px; font-weight: 600; text-align: center; text-decoration: none;
+    color: #fff; background: var(--accent); border-radius: 10px;
+  }
+  a.quiet { color: var(--accent); background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+  a[aria-disabled="true"] { opacity: 0.45; pointer-events: none; }
+  #problem { color: var(--bad); margin-top: 8px; }
+  #back { display: inline-block; margin-top: 32px; color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cadence on your Home Screen</h1>
+  <p>Do this on the iPhone or iPad the widget is for.</p>
+  <ol>
+    <li>
+      <strong>1. Get Scripting</strong>
+      <p>The app that draws the widget. Cadence is not made by the same people.</p>
+      <a class="button quiet" href="https://apps.apple.com/app/id6479691128">Open the App Store</a>
+    </li>
+    <li>
+      <strong>2. Add the Cadence script to it</strong>
+      <p>It opens Scripting, which asks before it adds anything.</p>
+      <a class="button" id="add">Add to Scripting</a>
+    </li>
+    <li>
+      <strong>3. Connect it</strong>
+      <p>Lets that script read Today and Upcoming and tick what is on them. Nothing else.</p>
+      <a class="button" id="connect" aria-disabled="true">Connect</a>
+      <p id="problem" role="alert"></p>
+    </li>
+    <li>
+      <strong>4. Put it on the Home Screen</strong>
+      <p>Hold the Home Screen, press Edit, then Add Widget, and choose Scripting. Hold the new widget, press Edit
+        Widget, and choose Cadence as the script. Under Parameter, type today or upcoming to choose the list.</p>
+    </li>
+  </ol>
+  <a id="back" href="/">Back to Cadence</a>
+</main>
+<script>
+(function () {
+  document.getElementById('add').href = 'scripting://import_scripts?urls='
+    + encodeURIComponent(JSON.stringify([location.origin + '/widget/Cadence.scripting']));
+
+  // Asked for beforehand, because an app is only opened by a press and not by
+  // an answer that arrives after one. It works once, for ten minutes, so a new
+  // one is fetched whenever this page is come back to.
+  const connect = document.getElementById('connect');
+  const problem = document.getElementById('problem');
+  async function offer() {
+    connect.setAttribute('aria-disabled', 'true');
+    try {
+      const { code, error } = await (await fetch('/api/widget/code', { method: 'POST' })).json();
+      if (!code) throw new Error(error);
+      connect.href = 'scripting://run/Cadence?server=' + encodeURIComponent(location.origin) + '&code=' + encodeURIComponent(code);
+      connect.setAttribute('aria-disabled', 'false');
+      problem.textContent = '';
+    } catch (_) {
+      problem.textContent = 'Cadence did not answer.';
+    }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) offer(); });
+  setInterval(() => { if (!document.hidden) offer(); }, 8 * 60 * 1000);
+  offer();
+})();
+</script>
+</body>
+</html>

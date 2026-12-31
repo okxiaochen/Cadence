@@ -114,11 +114,13 @@ final class WebSharing {
     /// `https://…`, for a server on the internet. See `WebServer.Reach`.
     @ObservationIgnored private let address: String?
     /// Something worth a line in a server's log.
-    @ObservationIgnored var note: (String) -> Void = { _ in } { didSet { agents?.note = note } }
+    @ObservationIgnored var note: (String) -> Void = { _ in } { didSet { agents?.note = note; widgets?.note = note } }
     /// The AIs, where they can come in at all: on a server the internet can
     /// find. They call from somebody else's machines, and are sent to and fro
     /// between addresses, so it needs one, and HTTPS.
     @ObservationIgnored let agents: AgentAccess?
+    /// The widgets, on the same terms: a phone is not always at home.
+    @ObservationIgnored let widgets: WidgetAccess?
 
     /// The page as a server offers it. Nobody is let in for being on the same
     /// machine: on a Mac that is the person at the keyboard, and on a shared
@@ -135,6 +137,7 @@ final class WebSharing {
         self.listensBeyondLoopback = listensBeyondLoopback
         self.address = address
         agents = address.map { AgentAccess(ledger: ledger, address: $0) }
+        widgets = address.map { _ in WidgetAccess(ledger: ledger, database: model.database) }
         access = .network
         SharedCalendar.shared.open(besideDatabaseAt: ledger.file)
         reload()
@@ -154,6 +157,7 @@ final class WebSharing {
     init(model: AppModel, preferences: Preferences, defaults: UserDefaults = .standard) {
         ledger = nil
         agents = nil
+        widgets = nil
         listensBeyondLoopback = true
         address = nil
         self.model = model
@@ -410,7 +414,13 @@ final class WebSharing {
         /// is not on the internet, or is older than this.
         var mcp: String?
         var agents: [Entry]?
+        /// Where a phone sets its widget up, and which have one. Nil likewise.
+        var widgetPage: String?
+        var widgets: [Entry]?
     }
+
+    /// Whether late work is shown, wherever these tasks are.
+    var showsOverdue: Bool { preferences.showsOverdue }
 
     /// Everything the tasks have, for whichever is asking.
     var database: AppDatabase { model.database }
@@ -424,7 +434,9 @@ final class WebSharing {
             devices: devices.map { .init(id: $0.id, name: $0.name, added: $0.added, lastSeen: $0.lastSeen) },
             isOffering: pairing.map { $0.expires > Date() } ?? false,
             mcp: agents?.resource,
-            agents: agents?.agents.map { .init(id: $0.id, name: $0.name, added: $0.added, lastSeen: $0.lastSeen) }
+            agents: agents?.agents.map { .init(id: $0.id, name: $0.name, added: $0.added, lastSeen: $0.lastSeen) },
+            widgetPage: widgets == nil ? nil : address.map { $0 + "/widget" },
+            widgets: widgets?.widgets.map { .init(id: $0.id, name: $0.name, added: $0.added, lastSeen: $0.lastSeen) }
         )
     }
 

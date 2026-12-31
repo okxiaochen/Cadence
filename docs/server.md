@@ -129,6 +129,23 @@ A server that was not given an address (`cadence serve` without `--address`) has
 no `/mcp`. An agent on the same machine should use `cadence` itself, and an app
 there that only speaks MCP can start `cadence mcp`.
 
+## A widget on an iPhone or iPad
+
+A server on the internet can put Today or Upcoming on a Home Screen or a Lock
+Screen. On the phone, open `https://<address>/widget` and follow the page: get
+Scripting from the App Store, add the Cadence script to it, connect it, and add
+a Scripting widget that uses it. Type `today` or `upcoming` as the widget's
+Parameter to choose the list.
+
+Pressing a circle finishes the task, and pressing it again within ten minutes
+takes that back. iOS decides when a widget is drawn again, so a change made
+elsewhere can take a while to show.
+
+Scripting is somebody else's app, so what it is given is a key that reads those
+two lists, ticks what is on them, and opens nothing else. The widget is in the
+same list as your devices. Remove it there, or remove the device it was set up
+from, and it is out on its next request.
+
 ## Where its clock is
 
 Dates follow you: the server takes its time zone from the Mac that syncs with

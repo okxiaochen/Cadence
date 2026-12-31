@@ -102,6 +102,20 @@ def strangers():
     status, _, body = ask("POST", "/pair", {"code": "123456"}, Origin="https://evil.example")
     check("a page elsewhere cannot present a code", status == 403 and b"origin" in body, (status, body))
 
+    # And for a widget.
+    status, headers, _ = ask("GET", "/widget")
+    check("the page that sets up a widget is for a device that is in", status == 303 and headers.get("location", "").startswith("/pair"), (status, headers))
+    status, _, body = ask("POST", "/api/widget/code", {})
+    check("and so is the code it gives", status == 401 and b"code\"" not in body, (status, body))
+    for code in ("", "x", "A" * 32, None, 7):
+        status, _, body = ask("POST", "/api/widget/key", {"code": code})
+        check(f"a made-up code gets no key ({str(code)[:8]})", status == 403 and b"key\"" not in body, (status, body))
+    for made_up in ("Bearer x", "Bearer ", "Bearer " + "A" * 43):
+        check(f"nor a made-up key a list ({made_up[:12]}…)", ask("GET", "/api/widget?list=today", Authorization=made_up)[0] == 401
+              and ask("POST", "/api/widget/done", {"id": "x"}, Authorization=made_up)[0] == 401)
+    status, _, body = ask("GET", "/widget/Cadence.scripting")
+    check("the script is anybody's, and says nothing about here", status == 200 and body[:2] == b"PK" and HOST.encode() not in body, status)
+
     # The way in for an AI.
     status, headers, _ = mcp("tools/list")
     at = f"{ADDRESS}/.well-known/oauth-protected-resource/mcp"

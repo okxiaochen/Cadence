@@ -67,10 +67,10 @@
   // on this page: only the part after the `#` changed, and nothing reloads
   // for that by itself.
   addEventListener('hashchange', () => location.reload());
-  // Sent here from the page that asks about an AI, to come back to it. Only
-  // there: an address somebody else wrote does not choose where this goes.
+  // Sent here from the page that asks about an AI, or the one that sets up a
+  // widget, to come back to it. Only there: an address somebody else wrote does not choose where this goes.
   const wanted = new URLSearchParams(location.search).get('next') || '';
-  const next = wanted.startsWith('/oauth/authorize?') ? wanted : '/';
+  const next = wanted.startsWith('/oauth/authorize?') || wanted === '/widget' ? wanted : '/';
   const lead = document.getElementById('lead');
   const digits = document.getElementById('digits');
   const go = document.getElementById('go');

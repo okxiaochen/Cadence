@@ -432,6 +432,11 @@ final class WebServer {
             return
         }
 
+        if let widgets = sharing.widgets,
+           answer(request, about: widgets, send: { send($0, $1, $2, headers: $3, allowsInlineScript: $4) }) {
+            return
+        }
+
         var cookie: [String] = []
         var device: WebSharing.Device?
         if !isLocal {
@@ -498,6 +503,7 @@ final class WebServer {
                     let id = body?["id"] as? String ?? ""
                     if let gone = sharing.devices.first(where: { $0.id == id }) { sharing.remove(gone) }
                     sharing.agents?.remove(id)
+                    sharing.widgets?.remove(id)
                     return json("{\"ok\":true}")
                 default:
                     break
@@ -690,6 +696,79 @@ final class WebServer {
             let status = [200: "200 OK", 202: "202 Accepted", 400: "400 Bad Request", 404: "404 Not Found"][answer.status]
             send(status ?? "200 OK", "application/json", Data((answer.body?.compact() ?? "").utf8), [], false)
             #endif
+
+        default:
+            return false
+        }
+        return true
+    }
+
+    /// Whatever has to do with a phone's widget. False for the rest.
+    private func answer(
+        _ request: Request, about widgets: WidgetAccess, send: (String, String, Data, [String], Bool) -> Void
+    ) -> Bool {
+        func json(_ value: some Encodable, status: String = "200 OK") {
+            send(status, "application/json", (try? JSONEncoder().encode(value)) ?? Data("{}".utf8), [], false)
+        }
+        func refuse(_ why: String, status: String = "401 Unauthorized") { json(["error": why], status: status) }
+        /// The phone the page is open on, which has to be one that is in.
+        var device: WebSharing.Device? {
+            request.cookie(WebSharing.cookieName).flatMap { sharing.device(holding: $0) }
+        }
+        var body: [String: Any] {
+            (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:]
+        }
+
+        switch (request.method, request.path) {
+        case ("GET", "/widget"):
+            guard device != nil else {
+                send("303 See Other", "text/plain", Data(), ["Location: /pair?next=/widget"], false)
+                break
+            }
+            guard let file = WebAssets.file(at: "widget.html") else {
+                send("404 Not Found", "text/plain", Data("Not found".utf8), [], false)
+                break
+            }
+            send("200 OK", file.type, file.data, [], true)
+
+        // Given to anybody: Scripting fetches it, with no cookie, and all that
+        // is in it is in the repository.
+        case ("GET", "/widget/Cadence.scripting"):
+            guard let script = WidgetAccess.script() else {
+                send("404 Not Found", "text/plain", Data("Not found".utf8), [], false)
+                break
+            }
+            send("200 OK", "application/zip", script, [], false)
+
+        case ("POST", "/api/widget/code"):
+            guard let device else { refuse("This device has not been added."); break }
+            json(["code": widgets.offer(for: device)])
+
+        case ("POST", "/api/widget/key"):
+            guard let key = try? widgets.redeem(body["code"] as? String ?? "") else {
+                refuse("That code does not work, or no longer does.", status: "403 Forbidden")
+                break
+            }
+            json(["key": key])
+
+        case ("GET", "/api/widget"), ("POST", "/api/widget/done"):
+            guard let widget = widgets.widget(authorization: request.headers["authorization"]) else {
+                refuse("This widget is not connected.")
+                break
+            }
+            widgets.saw(widget)
+            do {
+                if request.method == "GET" {
+                    let list = WidgetAccess.List(rawValue: request.query["list"] ?? "") ?? .today
+                    json(try widgets.tasks(list, showsOverdue: sharing.showsOverdue, for: widget))
+                } else if try widgets.setDone(body["id"] as? String ?? "", body["done"] as? Bool ?? true, for: widget) {
+                    json(["ok": true])
+                } else {
+                    refuse("That is not on the list any more.", status: "404 Not Found")
+                }
+            } catch {
+                refuse("Cadence could not do that.", status: "500 Internal Server Error")
+            }
 
         default:
             return false

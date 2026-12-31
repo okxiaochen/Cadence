@@ -198,11 +198,11 @@ enum DeviceCommands {
     private static var list: CommandSpec {
         CommandSpec(
             path: ["device", "list"],
-            summary: "List the devices that have been added, and the AIs.",
+            summary: "List the devices that have been added, the AIs and the widgets.",
             examples: ["cadence device list --json"],
             run: { _, context in
                 let contents = ledger(context).read()
-                let devices = contents.devices, agents = contents.agents ?? []
+                let devices = contents.devices, agents = contents.agents ?? [], widgets = contents.widgets ?? []
                 guard !devices.isEmpty || !agents.isEmpty else { return Render.nothing("devices") }
                 return CLIResult(
                     json: .object([
@@ -218,12 +218,20 @@ enum DeviceCommands {
                                 ("id", .string($0.id)), ("name", .string($0.name)),
                                 ("added", .of($0.added)), ("lastSeen", .of($0.lastSeen))
                             ])
+                        })),
+                        ("widgets", .array(widgets.map {
+                            .object([
+                                ("id", .string($0.id)), ("name", .string($0.name)), ("device", .string($0.device)),
+                                ("added", .of($0.added)), ("lastSeen", .of($0.lastSeen))
+                            ])
                         }))
                     ]),
                     text: (devices.map {
                         "\(Resolve.short($0.id))  \($0.name)  last seen \(ISO.string($0.lastSeen))"
                     } + agents.map {
                         "\(Resolve.short($0.id))  \($0.name) (an AI)  last seen \(ISO.string($0.lastSeen))"
+                    } + widgets.map {
+                        "\(Resolve.short($0.id))  \($0.name) (a widget)  last seen \(ISO.string($0.lastSeen))"
                     }).joined(separator: "\n")
                 )
             }
@@ -233,17 +241,19 @@ enum DeviceCommands {
     private static var remove: CommandSpec {
         CommandSpec(
             path: ["device", "remove"],
-            summary: "Stop letting a device or an AI in. Takes effect on its next request.",
+            summary: "Stop letting a device, an AI or a widget in. Takes effect on its next request.",
             arguments: [.positional("device", "Its id, any part of the id that is only its own, or its exact name.")],
             examples: ["cadence device remove 3F2A91C0"],
             run: { arguments, context in
                 let wanted = arguments.positionals[0]
                 let found: [(id: String, name: String)] = try ledger(context).change { contents in
                     let everybody = contents.devices.map { ($0.id, $0.name) } + (contents.agents ?? []).map { ($0.id, $0.name) }
+                        + (contents.widgets ?? []).map { ($0.id, $0.name) }
                     let found = everybody.filter { $0.1 == wanted || $0.0.lowercased().hasPrefix(wanted.lowercased()) }
                     if found.count == 1 {
                         contents.devices.removeAll { $0.id == found[0].0 }
                         contents.agents?.removeAll { $0.id == found[0].0 }
+                        contents.widgets?.removeAll { $0.id == found[0].0 || $0.device == found[0].0 }
                     }
                     return found
                 }

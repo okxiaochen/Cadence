@@ -36,6 +36,7 @@ let package = Package(
                 "Features/Web/WebBridge.swift",
                 "Features/Web/WebServer.swift",
                 "Features/Web/WebSharing.swift",
+                "Features/Web/WidgetAccess.swift",
             ]
         ),
         .testTarget(
