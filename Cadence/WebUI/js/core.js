@@ -12,6 +12,7 @@ const C = window.C = {
   ui: {
     layout: 'split',
     sidebar: true,
+    hours: false,        // whether a week shows the hours under its days
     sizes: { sidebar: 216, list: 380 },
     fullscreen: false,
     selection: [],
@@ -45,6 +46,7 @@ if (C.remote) {
     if (['list', 'split', 'calendar'].includes(kept.layout)) C.ui.layout = kept.layout;
     if (typeof kept.sidebar === 'boolean') C.ui.sidebar = kept.sidebar;
     if (kept.scale) C.ui.scale = kept.scale;
+    if (typeof kept.hours === 'boolean') C.ui.hours = kept.hours;
     Object.assign(C.ui.sizes, kept.sizes || {});
   } catch (_) { /* private browsing, or nothing kept yet */ }
 }
@@ -80,7 +82,7 @@ C.offerHomeScreen = async function () {
 C.keepArrangement = function (action, args) {
   if (!C.remote) return C.call(action, args).catch(() => {});
   try {
-    localStorage.setItem(KEPT, JSON.stringify({ layout: C.ui.layout, sidebar: C.ui.sidebar, sizes: C.ui.sizes, scale: C.ui.scale }));
+    localStorage.setItem(KEPT, JSON.stringify({ layout: C.ui.layout, sidebar: C.ui.sidebar, sizes: C.ui.sizes, scale: C.ui.scale, hours: C.ui.hours }));
   } catch (_) { /* it lasts until the page is closed, then */ }
 };
 
@@ -173,19 +175,18 @@ C.receive = function (state) {
   if (!C.remote) {
     ui.layout = state.ui.layout;
     ui.sidebar = state.ui.sidebar;
+    ui.hours = state.ui.hours;
     if (!ui.adopted) {
       ui.adopted = true;
       Object.assign(ui.sizes, state.ui.sizes || {});
     }
   }
   // How many days the calendar shows is this device's too, where it has a view
-  // of its own to say it of — a server's. Said once, when the page opens: a
-  // view that has been made anew starts at a week, which on a phone is seven
-  // columns too narrow to read.
+  // of its own to say it of — a server's. Said once, when the page opens, to
+  // a view that may have been made anew.
   if (state.own && !ui.scaled) {
     ui.scaled = true;
-    const wanted = ui.scale || (C.phone() ? 'threeDay' : null);
-    if (wanted && wanted !== state.calendar.scale) C.call('calendar', { scale: wanted }).catch(() => {});
+    if (ui.scale && ui.scale !== state.calendar.scale) C.call('calendar', { scale: ui.scale }).catch(() => {});
   }
   // A selection made here is on screen before the app has heard of it; an
   // older state arriving in between must not put the previous one back. So

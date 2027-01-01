@@ -22,6 +22,8 @@ const frame = async (png, name, radius) => {
 };
 
 // A task on its way to the calendar, with the place it would land.
+await call('calendar', { scale: 'week' });
+await call('setHours', { value: true });
 const mac = await browser.newPage({ viewport: { width: 1200, height: 760 }, deviceScaleFactor: 2 });
 await mac.goto(base);
 await mac.waitForSelector('.row[data-id]');

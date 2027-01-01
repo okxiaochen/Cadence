@@ -608,6 +608,8 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .cal-title { pointer-events: none; }
 .cal-title svg { display: none; flex: none; margin-left: 4px; color: var(--text-3); }
 .zoom { display: flex; flex: none; margin-right: 2px; }
+.text-btn.hours { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.text-btn.hours.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
 @container calendar (max-width: 740px) {
   .cal-title .long { display: none; }
   .cal-title .short { display: inline; }
@@ -619,31 +621,46 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   .cal-title svg { display: block; }
   .cal-title .short { overflow: hidden; text-overflow: ellipsis; }
 }
+/* With Hours beside them, the dates are what would be cut. "Today" is in the
+   menu on the title, and a clock says hours by itself. */
+@container calendar (max-width: 650px) {
+  .with-hours .cal-nav .text-btn, .with-hours .text-btn.hours span { display: none; }
+}
 .icon-btn:disabled { opacity: 0.3; pointer-events: none; }
 /* Narrower still, the scales and "Today" join it there, leaving the arrows.
    The layout switch is never what goes. */
 @container calendar (max-width: 540px) {
-  .segmented.scales, .cal-nav .text-btn { display: none; }
+  .segmented.scales, .cal-nav .text-btn, .text-btn.hours { display: none; }
   .cal-banner span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cal-banner .link { flex: none; white-space: nowrap; }
 }
 .cal-nav { display: flex; align-items: center; flex: none; }
 
-.cal-top {
-  flex: none;
-  display: flex;
-  border-bottom: 1px solid var(--line);
-}
-.cal-top .cal-gutter { flex: none; width: var(--gutter); }
-.dayheads { flex: 1; display: flex; min-width: 0; }
+/* Days, and what is on each of them in full. Under the hours' columns when
+   those are on show, so the two line up. */
+.cal-board { flex: 1; min-height: 0; display: flex; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+/* No scrollbar: one that took width would push the columns out of line. */
+.cal-board::-webkit-scrollbar, .month-weeks::-webkit-scrollbar { display: none; }
+.cal-board.over-grid { flex: 0 0 auto; max-height: 38%; border-bottom: 1px solid var(--line); }
+.cal-board .cal-gutter { flex: none; width: var(--gutter); }
+.dayheads { flex: 1; display: flex; min-width: 0; min-height: min-content; }
+.cal-board:not(.over-grid) .dayheads { padding: 0 10px 10px; }
 .dayhead {
   flex: 1 1 0;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
   padding: 2px 3px 6px;
   border-radius: 7px;
 }
-.dayhead.drop { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.cal-board:not(.over-grid):not(.stacked) .dayhead + .dayhead { border-left: 1px solid var(--line); border-radius: 0; }
+.cal-board:not(.over-grid) .dayhead.today { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.dayhead.drop, .month-cell.drop, .month-picked.drop, .cal-board:not(.over-grid) .dayhead.drop {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
 .dayhead-date {
+  flex: none;
   display: flex;
   align-items: baseline;
   justify-content: center;
@@ -651,6 +668,9 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   height: 28px;
   line-height: 28px;
 }
+/* One day is already named by the title over it. */
+.dayheads.one .dayhead-date { display: none; }
+.dayheads.one .dayhead { padding-top: 6px; }
 .dayhead .dow { font-size: 11.5px; color: var(--text-2); }
 .dayhead .num {
   font-size: 15px;
@@ -663,45 +683,138 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.dayhead-date:hover .num { background: var(--hover); }
 .dayhead.today .dow { color: var(--accent); font-weight: 600; }
 .dayhead.today .num { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .dayhead.weekend .dow { color: var(--text-3); }
+.day-items { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+
+/* One thing on a day. In a week it has as many lines as it needs; in a month
+   it has one. */
+.day-item {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px 5px;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: default;
+}
+.day-item .name { flex: 1; min-width: 0; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; }
+/* Over the hours a list is there to be dragged from, and they want the room. */
+.over-grid .dayheads:not(.one) .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.day-item .at { display: inline-block; margin-right: 5px; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.day-item .check { flex: none; width: 13px; height: 13px; margin-top: 1.5px; }
+.day-item .check svg { width: 8px; height: 8px; }
+.day-item .dot { flex: none; width: 6px; height: 6px; margin: 5px 3.5px 0; border-radius: 50%; background: var(--c); }
+.day-item.task:hover { background: var(--hover); }
+.day-item.event { color: var(--text-2); }
+.day-item.done .name { color: var(--text-3); text-decoration: line-through; }
+.day-item.selected, .day-item.selected:hover { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.day-item.lifted { opacity: 0.35; }
+.rest { flex: 1; min-height: 14px; }
+.day-field {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 12px;
+  background: var(--hover);
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+
+/* A narrow pane puts the days of a week one under another. */
+.stacked .dayheads { flex-direction: column; }
+.stacked .dayhead { flex: none; flex-direction: row; gap: 8px; padding: 6px 4px; border-radius: 0; }
+.stacked .dayhead + .dayhead { border-top: 1px solid var(--line); }
+.stacked .dayhead-date { width: 58px; justify-content: flex-start; height: 24px; }
+.stacked .dayhead .dow { width: 28px; text-align: left; }
+.stacked .rest { min-height: 22px; }
 
 /* A column too narrow for "Wed 23" side by side stacks them, the way a wall
    calendar does, before they run into the next day's. */
-.dayhead { container-type: inline-size; }
+.cal-board:not(.stacked) .dayhead { container-type: inline-size; }
 @container (max-width: 62px) {
   .dayhead-date { flex-direction: column; align-items: center; gap: 0; height: 40px; line-height: 1; }
   .dayhead .dow { font-size: 10px; line-height: 14px; }
-  .allday-chip { padding: 0 4px; }
+  .day-item { padding: 2px; gap: 3px; font-size: 11px; }
 }
 
-.allday { display: flex; flex-direction: column; gap: 2px; }
-.allday-chip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 5px;
-  font-size: 11px;
-  background: color-mix(in srgb, var(--c) var(--tint-fill), var(--bg));
-  color: color-mix(in srgb, var(--c) var(--tint-text), var(--text));
+/* A month: rows of equal height that fill what there is, and a day says how
+   many more it has rather than growing. */
+.month { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.month-names { flex: none; display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 1px solid var(--line); }
+.month-names span { height: 24px; line-height: 20px; padding-right: 9px; text-align: right; font-size: 11.5px; color: var(--text-3); }
+.month-weeks {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--weeks), minmax(68px, 1fr));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-.allday-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.allday-chip.event { background: none; color: var(--text-2); }
-.allday-chip.event::before {
-  content: "";
-  flex: none;
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  background: var(--c);
+.month-cell { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0 3px 3px; border-bottom: 1px solid var(--line); }
+.month:not(.small) .month-cell:not(:nth-child(7n + 1)) { border-left: 1px solid var(--line); }
+.month-cell:nth-last-child(-n + 7) { border-bottom: 0; }
+.month-cell.out .num { color: var(--text-3); font-weight: 400; }
+.month-cell.out .day-item { opacity: 0.6; }
+.month-cell .day-item { height: 20px; padding: 2px 4px; align-items: flex-start; }
+.month-cell .day-item .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A narrow cell has room for what it is or for when, and what comes first. */
+@container calendar (max-width: 800px) {
+  .month:not(.small) .at { display: none; }
 }
-.allday-chip.done { opacity: 0.5; text-decoration: line-through; }
-.allday-chip.selected { box-shadow: inset 0 0 0 1.5px var(--c); }
-.allday-chip.lifted { opacity: 0.35; }
-.allday-more { display: block; width: 100%; height: 16px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; text-align: left; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.allday-more:hover { background: var(--hover); color: var(--text-2); }
+.cell-head { flex: none; display: flex; flex-direction: row-reverse; align-items: center; height: 27px; }
+.cell-head .rest { align-self: stretch; }
+.month .num {
+  min-width: 21px;
+  height: 21px;
+  line-height: 21px;
+  padding: 0 5px;
+  border-radius: 11px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cell-head .num:hover { background: var(--hover); }
+.month .today .num { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.cell-add { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 5px; color: var(--text-3); opacity: 0; }
+.month-cell:hover .cell-add, .cell-add:focus-visible { opacity: 1; }
+.cell-add:hover { background: var(--hover); color: var(--text); }
+.dragging .cell-add { opacity: 0 !important; }
+.month-cell .rest { min-height: 0; }
+.day-more { flex: none; display: block; height: 18px; padding: 0 5px; border-radius: 5px; font-size: 11px; text-align: left; color: var(--text-3); white-space: nowrap; }
+.day-more:hover { background: var(--hover); color: var(--text-2); }
+
+/* A small one is marks, and the day that is pressed has its list beneath. */
+.month.small .month-names span { padding: 0; text-align: center; }
+.month.small .month-names { border-bottom: 0; }
+.month.small .month-weeks { flex: none; grid-template-rows: repeat(var(--weeks), 44px); overflow: visible; padding: 0 4px 6px; }
+.month.small .month-cell { align-items: center; padding: 3px 0 0; border: 0; border-radius: 9px; gap: 3px; }
+.month.small .month-cell.picked { background: var(--press); }
+.month.small .num { height: 24px; min-width: 24px; line-height: 24px; border-radius: 12px; font-size: 14px; }
+.marks { display: flex; gap: 3px; height: 5px; }
+.marks i { width: 5px; height: 5px; border-radius: 50%; background: var(--c); }
+.marks i.event { background: none; box-shadow: inset 0 0 0 1px var(--c); }
+.marks i.done { opacity: 0.35; }
+.month-picked { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px 14px; border-top: 1px solid var(--line); }
+.picked-name { padding: 0 5px 6px; font-weight: 650; }
+.month-picked .day-item { font-size: 13px; padding: 5px; line-height: 18px; gap: 8px; }
+.month-picked .day-item .check { width: 16px; height: 16px; margin-top: 1px; }
+.month-picked .day-item .dot { margin: 6px 5px 0; }
+.month-picked .day-item .at { font-size: 12px; }
+.day-new { display: flex; align-items: center; gap: 8px; padding: 2px 5px; color: var(--text-3); }
+.day-new .plus { width: 16px; display: grid; place-items: center; }
+.day-new .day-field { flex: 1; height: 26px; padding: 0; background: none; box-shadow: none; font-size: 13px; }
+
 
 .cal-banner {
   flex: none;
@@ -1453,9 +1566,17 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .phone .completion div { height: 40px; }
 /* Clear of the bar a finger swipes up from. */
 .phone.standalone .composer { padding-bottom: 26px; }
-.phone.standalone .detail-scroll, .phone.standalone .sb-scroll, .phone.standalone .cal-scroll { padding-bottom: 34px; }
+.phone.standalone .detail-scroll, .phone.standalone .sb-scroll, .phone.standalone .cal-scroll, .phone.standalone .month-picked, .phone.standalone .cal-board.stacked { padding-bottom: 34px; }
 
-.phone .allday-chip { height: 22px; font-size: 12.5px; }
+.phone .month.small .month-weeks { grid-template-rows: repeat(var(--weeks), 48px); }
+.phone .month-picked .day-item, .phone .stacked .day-item, .phone .over-grid .day-item { font-size: 16px; line-height: 21px; padding: 8px 5px; gap: 11px; }
+.phone .month-picked .check, .phone .stacked .day-item .check, .phone .over-grid .day-item .check { width: 20px; height: 20px; margin-top: 0.5px; }
+.phone .month-picked .at, .phone .stacked .day-item .at { font-size: 14px; line-height: 21px; }
+.phone .month-picked .dot, .phone .stacked .day-item .dot { margin: 7.5px 7px 0; }
+.phone .day-new { padding: 4px 5px; gap: 11px; }
+.phone .day-new .plus { width: 20px; }
+.phone .day-field { height: 36px; font-size: 16px; }
+.phone .picked-name { font-size: 15px; }
 .phone .dayhead .dow { font-size: 12.5px; }
 .phone .cal-banner { font-size: 13.5px; }
 

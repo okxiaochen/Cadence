@@ -25,6 +25,45 @@ final class AppModelCalendarTests: XCTestCase {
         undo = nil
     }
 
+    // MARK: - Months
+
+    private func day(_ text: String) throws -> Date {
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        return try XCTUnwrap(Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])))
+    }
+
+    func testAMonthIsWholeWeeksWithAllOfItInside() async throws {
+        // One that starts in the middle of a week, one that is four weeks and
+        // no more, and one that takes six.
+        for (anchor, first, count) in [("2027-01-20", "2026-12-28", 35), ("2027-02-28", "2027-02-01", 28), ("2027-05-01", "2027-04-26", 42)] {
+            let days = CalendarScale.month.days(anchoredAt: try day(anchor))
+            XCTAssertEqual(days.first, try day(first), anchor)
+            XCTAssertEqual(days.count, count, anchor)
+            XCTAssertTrue(days.allSatisfy { Calendar.current.startOfDay(for: $0) == $0 }, anchor)
+        }
+    }
+
+    func testMonthsAreSteppedThroughOneAtATime() async throws {
+        let now = try day("2027-01-20").addingTimeInterval(3600)
+        // From the 31st: a month on is February, which has no 31st, not March.
+        let next = CalendarScale.month.step(try day("2027-01-31"), by: 1, now: now)
+        XCTAssertEqual(next, try day("2027-02-01"))
+        XCTAssertEqual(CalendarScale.month.step(try day("2027-02-01"), by: 1, now: now), try day("2027-03-01"))
+        // Back in this month is back at today, so that a week opened from it
+        // is this one.
+        XCTAssertEqual(CalendarScale.month.step(try day("2027-02-01"), by: -1, now: now), now)
+        XCTAssertEqual(CalendarScale.week.step(try day("2027-01-20"), by: -1, now: now), try day("2027-01-13"))
+    }
+
+    func testTheCalendarOpensOnTheMonthAndSaysWhenThatChanges() async {
+        XCTAssertEqual(model.calendarScale, .month)
+        var kept: [CalendarScale] = []
+        model.onScaleChange = { kept.append($0) }
+        model.calendarScale = .week
+        model.calendarScale = .week
+        XCTAssertEqual(kept, [.week])
+    }
+
     // MARK: - Helpers
 
     /// Each wrapper opens its own undo group, which is what the run loop does

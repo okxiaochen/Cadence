@@ -255,6 +255,8 @@ struct CadenceApp: App {
                 .keyboardShortcut("2", modifiers: [.command, .option])
             Button("Week") { model.calendarScale = .week }
                 .keyboardShortcut("3", modifiers: [.command, .option])
+            Button("Month") { model.calendarScale = .month }
+                .keyboardShortcut("4", modifiers: [.command, .option])
 
             Divider()
 

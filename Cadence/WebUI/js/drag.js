@@ -88,7 +88,9 @@
       const id = allDay.dataset.alldayTask;
       const choose = () => C.select([id], id);
       if (!touch) choose();
-      press = taskPress([id], allDay.textContent.trim(), event);
+      press = taskPress([id], allDay.querySelector('.name').textContent, event);
+      // The day it is on already: let go there, and nothing was asked for.
+      press.day = Number(allDay.closest('[data-dayhead]').dataset.dayhead);
       if (touch) hold(choose, id);
       return;
     }
@@ -124,6 +126,7 @@
 
     // A press on nothing: let go of whatever was selected there.
     if (target.closest('.list-scroll')) { C.ui.focusArea = 'list'; C.select([], null); }
+    else if (target.closest('.month, .cal-board')) { C.ui.focusArea = 'calendar'; C.select([], null); }
     else if (target.closest('.cal-scroll')) { C.ui.focusArea = 'calendar'; C.selectBlock(null); }
   });
 
@@ -222,7 +225,7 @@
 
   function begin() {
     if (press.kind === 'task') {
-      C.dragging = { kind: 'task', ids: press.ids, title: press.title, minutes: press.minutes, color: press.color, grab: 0 };
+      C.dragging = { kind: 'task', ids: press.ids, title: press.title, minutes: press.minutes, color: press.color, grab: 0, day: press.day };
     } else {
       const entry = press.entry;
       C.dragging = {
@@ -471,8 +474,12 @@
     }
 
     if (target.kind === 'allday') {
+      if (target.day === dragging.day) return;
       const ids = dragging.kind === 'block' ? [dragging.taskID] : dragging.ids;
-      C.call('setWhen', { ids, date: days[target.day], time: false });
+      // Above the hours is the place for what has none. With no hours on show
+      // a day is only a day, and a thing at ten is still at ten.
+      if (C.hasGrid()) C.call('setWhen', { ids, date: days[target.day], time: false });
+      else C.call('moveToDay', { ids, day: days[target.day] });
     } else if (target.kind === 'unschedule') {
       C.call('deleteBlock', { id: dragging.id });
     } else if (target.kind === 'list') {

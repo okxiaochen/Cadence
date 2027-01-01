@@ -215,6 +215,7 @@
     if (role === 'sb-edit') C.commitSidebarEdit(event.target, false);
     else if (role === 'detail-title' || role === 'detail-notes' || role === 'sub-title') C.detailCommit(event.target);
     else if (role === 'composer') { C.ui.completion = null; C.invalidate(); }
+    else if (role === 'cal-add') C.calAddLeave(event.target);
   });
 
   function fieldKey(field, event) {
@@ -225,6 +226,11 @@
     if (role === 'sb-edit') {
       if (event.key === 'Enter') field.blur();
       else if (event.key === 'Escape') { C.commitSidebarEdit(field, true); }
+      return;
+    }
+    if (role === 'cal-add') {
+      if (event.key === 'Enter') C.calAddFile(field);
+      else if (event.key === 'Escape') { field.value = ''; field.blur(); }
       return;
     }
     if (role === 'section-add') {

@@ -112,6 +112,7 @@ launch() {
   defaults write "$id" appAppearance -string "$1"
   defaults write "$id" AppleAccentColor -int 4
   defaults write "$id" webInterfaceLayout -string split
+  defaults write "$id" webInterfaceScale -string month
   open -n -g -a "$app" --env CADENCE_DB="$db" --env CADENCE_WEB_PORT="$port" --env CADENCE_WEB_DIR="$root/Cadence/WebUI"
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
     curl -s -m 1 -o /dev/null "http://127.0.0.1:$port/api/version" && break

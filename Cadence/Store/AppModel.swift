@@ -126,9 +126,16 @@ final class AppModel {
 
     // MARK: - Calendar state
 
-    var calendarScale: CalendarScale = .week {
-        didSet { if oldValue != calendarScale { restartCalendarObservation() } }
+    /// Most tasks have a day and no time, so a month of days comes first.
+    var calendarScale: CalendarScale = .month {
+        didSet {
+            guard oldValue != calendarScale else { return }
+            restartCalendarObservation()
+            onScaleChange?(calendarScale)
+        }
     }
+    /// Whoever remembers it: the window does, and a server has nobody to.
+    @ObservationIgnored var onScaleChange: ((CalendarScale) -> Void)?
 
     var calendarAnchor: Date = Date() {
         didSet {

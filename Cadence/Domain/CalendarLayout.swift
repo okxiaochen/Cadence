@@ -1,7 +1,7 @@
 import Foundation
 
 enum CalendarScale: String, CaseIterable, Identifiable, Hashable {
-    case day, threeDay, week
+    case day, threeDay, week, month
 
     var id: String { rawValue }
 
@@ -10,34 +10,56 @@ enum CalendarScale: String, CaseIterable, Identifiable, Hashable {
         case .day: "Day"
         case .threeDay: "3 Days"
         case .week: "Week"
+        case .month: "Month"
         }
     }
 
-    var dayCount: Int {
-        switch self {
-        case .day: 1
-        case .threeDay: 3
-        case .week: 7
-        }
-    }
-
-    /// Days shown for a given anchor. Week snaps to the week containing the
-    /// anchor; the others simply start at the anchor.
+    /// Days shown for a given anchor. A week is the one the anchor is in, and a
+    /// month is every week with a day of it, so that it is always whole rows;
+    /// the others simply start at the anchor.
     func days(anchoredAt anchor: Date, calendar: Calendar = .current) -> [Date] {
-        let start: Date
-        if self == .week {
-            var weekCalendar = calendar
-            weekCalendar.firstWeekday = 2   // Monday (SPEC.md §5.5)
-            start = weekCalendar.dateInterval(of: .weekOfYear, for: anchor)?.start
-                ?? calendar.startOfDay(for: anchor)
-        } else {
-            start = calendar.startOfDay(for: anchor)
+        var weekCalendar = calendar
+        weekCalendar.firstWeekday = 2   // Monday (SPEC.md §5.5)
+        func week(of date: Date) -> Date {
+            weekCalendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
         }
-        return (0..<dayCount).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+        let start: Date
+        var count = 1
+        switch self {
+        case .day:
+            start = calendar.startOfDay(for: anchor)
+        case .threeDay:
+            start = calendar.startOfDay(for: anchor)
+            count = 3
+        case .week:
+            start = week(of: anchor)
+            count = 7
+        case .month:
+            let month = Self.month(of: anchor, calendar: calendar)
+            start = week(of: month)
+            let lead = calendar.dateComponents([.day], from: start, to: month).day ?? 0
+            let length = calendar.range(of: .day, in: .month, for: month)?.count ?? 31
+            count = (lead + length + 6) / 7 * 7
+        }
+        return (0..<count).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
     }
 
-    /// How far ⌥←/⌥→ moves.
-    var strideDays: Int { self == .week ? 7 : dayCount }
+    static func month(of date: Date, calendar: Calendar = .current) -> Date {
+        calendar.dateInterval(of: .month, for: date)?.start ?? calendar.startOfDay(for: date)
+    }
+
+    /// Where ⌥←/⌥→ goes. Back in the month today is in, that is today, so that
+    /// going from there to a week is going to this one.
+    func step(_ anchor: Date, by direction: Int, now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        switch self {
+        case .day: return calendar.date(byAdding: .day, value: direction, to: anchor)
+        case .threeDay: return calendar.date(byAdding: .day, value: 3 * direction, to: anchor)
+        case .week: return calendar.date(byAdding: .day, value: 7 * direction, to: anchor)
+        case .month:
+            let month = calendar.date(byAdding: .month, value: direction, to: Self.month(of: anchor, calendar: calendar))
+            return month.map { calendar.isDate($0, equalTo: now, toGranularity: .month) ? now : $0 }
+        }
+    }
 }
 
 /// Something occupying time in the grid: a block that was planned, or a session

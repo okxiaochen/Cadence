@@ -266,6 +266,10 @@ try {
   await check('a finger held on a task picks it up, and it lands where it is let go', async () => {
     const before = await state();
     const row = before.sections.flatMap((s) => s.items).find((item) => !item.block && !item.done);
+    await call('calendar', { scale: 'week' });
+    await page.evaluate(() => { if (!C.ui.hours) C.actions['cal-hours'](); });
+    await page.waitForSelector('.cal-cols');
+    await pause(150);
     const from = await centre(`.row[data-id="${row.id}"]`);
     const to = await page.evaluate(() => {
       const g = C.grid();

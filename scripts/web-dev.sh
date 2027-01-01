@@ -28,7 +28,13 @@ db="$work/demo.sqlite"
 id=dev.xiaochen.Cadence.scratch
 
 stop() {
-  pkill -f "$app/Contents/MacOS/Cadence" 2>/dev/null || true
+  pkill -f "$app/Contents/MacOS/Cadence" 2>/dev/null || return 0
+  # Until it has gone: one started while the last still has the port gets none.
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    pgrep -f "$app/Contents/MacOS/Cadence" >/dev/null || return 0
+    sleep 0.2
+  done
+  pkill -9 -f "$app/Contents/MacOS/Cadence" 2>/dev/null || true
 }
 
 if [ "${1:-}" = "--stop" ]; then stop; exit 0; fi

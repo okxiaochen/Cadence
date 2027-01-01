@@ -478,13 +478,13 @@ enum TodoRepository {
     /// Open tasks that have a date inside `range` but no time block. Those are
     /// the all-day items; anything with a block belongs in the grid instead,
     /// and must not appear in both places.
-    static func allDay(_ db: Database, in range: DateInterval) throws -> [TodoDetail] {
+    static func allDay(_ db: Database, in range: DateInterval, includingDone: Bool = false) throws -> [TodoDetail] {
         let todos = try Todo.fetchAll(db, sql: """
             SELECT * FROM task
             WHERE dueAt IS NOT NULL AND dueAt >= :start AND dueAt < :end
-              AND status IN ('inbox', 'todo', 'doing')
+              AND status IN ('inbox', 'todo', 'doing'\(includingDone ? ", 'done'" : ""))
               AND NOT EXISTS (SELECT 1 FROM time_block b WHERE b.taskID = task.id)
-            ORDER BY dueAt, priority DESC, sortOrder
+            ORDER BY status = 'done', dueAt, priority DESC, sortOrder
             """, arguments: ["start": range.start, "end": range.end])
         guard !todos.isEmpty else { return [] }
 

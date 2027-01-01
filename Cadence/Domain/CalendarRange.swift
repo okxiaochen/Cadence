@@ -8,6 +8,11 @@ import Foundation
 /// exactly the kind of thing nobody notices for a year.
 enum CalendarRange {
 
+    /// A month is more than its own days, so it is named and not measured.
+    static func title(forMonthOf anchor: Date) -> String {
+        anchor.formatted(.dateTime.locale(Region.locale).month(.wide).year())
+    }
+
     static func title(for days: [Date], calendar: Calendar = .current) -> String {
         guard let first = days.first, let last = days.last else { return "" }
         if days.count == 1 {

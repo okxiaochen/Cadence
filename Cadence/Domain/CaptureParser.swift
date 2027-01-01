@@ -16,6 +16,9 @@ struct ParsedCapture: Equatable {
     /// The date came from `repeats`, and nobody typed it. Typed into a list
     /// that is a day, the first one is that day's.
     var dateIsImplied = false
+    /// A time was typed and no day: "call Dana 3pm". Typed onto a day, it is
+    /// that day's three o'clock and not the next one there is.
+    var timeOnly = false
 
     var isEmpty: Bool { title.isEmpty }
 
@@ -81,6 +84,7 @@ enum CaptureParser {
             result.dateIsImplied = true
         }
         if let time = dateResult.timeOfDay {
+            result.timeOnly = dateResult.date == nil
             let day = dateResult.date ?? calendar.startOfDay(for: now)
             var components = calendar.dateComponents([.year, .month, .day], from: day)
             components.hour = time.hour

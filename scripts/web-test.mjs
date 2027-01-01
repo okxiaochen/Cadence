@@ -27,6 +27,9 @@ const only = process.argv.slice(2);
 if (shots) mkdirSync(shots, { recursive: true });
 
 const MIN = 60000;
+// Tall enough that the hours from nine to five are on screen under today's
+// whole list: several drags go from one to another without scrolling between.
+const WINDOW = { width: 1180, height: 960 };
 const results = [];
 let page;
 
@@ -427,7 +430,7 @@ check('a window too narrow for the sidebar gives it up and keeps the layout whol
     await page.waitForTimeout(400);
     expect((await measure()).sidebar, 0, 'after pressing on the content');
   } finally {
-    await page.setViewportSize({ width: 1180, height: 760 });
+    await page.setViewportSize({ ...WINDOW });
     await page.waitForTimeout(450);
   }
   expect(await measure(), wide, 'back at full width');
@@ -537,12 +540,28 @@ check('a phone shows one thing at a time, and nothing wider than itself', async 
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => Math.round(document.querySelector('.pane.cal').getBoundingClientRect().width)), 390, 'the calendar');
     expect(await overflow(), [], 'cut off in the calendar');
+    await page.evaluate(() => C.setScale('month'));
+    const month = await until((now) => now.calendar.scale === 'month', 'a month on the phone');
+    await page.waitForSelector('.month.small');
+    expect(await overflow(), [], 'cut off in the month');
+    const marked = month.calendar.days.indexOf(month.today);
+    expect(await page.locator(`.month-cell[data-dayhead="${marked}"] .marks i`).count(), 4, 'marks on today');
+    ok((await page.locator('.month-picked .name').allTextContents()).includes('Book the dentist'), 'today\'s list is not under the month');
+    await drag(await centre(`.month-picked .day-item[data-id="${subject.id}"]`), await centre(`.month-cell[data-dayhead="${nearby(month)}"]`));
+    await until((now) => now.calendar.allDay[nearby(month)].tasks.some((item) => item.id === subject.id), 'the one dragged up onto another day');
+    await undo();
+    await page.click(`.month-cell[data-dayhead="${nearby(month)}"]`);
+    ok(!(await page.locator('.month-picked .name').allTextContents()).includes('Book the dentist'), 'pressing another day left today\'s list there');
+    await page.evaluate((scale) => C.setScale(scale), SCALE);
+    await until((now) => now.calendar.scale === SCALE, 'the scale it started on');
     await page.click('.pane.cal [data-layout="list"]');
   } finally {
+    await call('calendar', { scale: SCALE });
+    await call('calendar', { today: true });
     await call('setSelection', { key: 'smart.today' });
     await call('select', { ids: [] });
     await call('setLayout', { value: 'split' });
-    await page.setViewportSize({ width: 1180, height: 760 });
+    await page.setViewportSize({ ...WINDOW });
     await until((now) => now.ui.layout === 'split' && now.query.selection === 'smart.today', 'the window as it was');
     await page.waitForTimeout(450);
   }
@@ -957,16 +976,111 @@ check('the grid zooms from the title\'s menu in a narrow pane and from buttons i
   }
 });
 
-check('a day with more than the lane holds lets the rest be reached', async () => {
-  const before = await state();
-  const lane = before.calendar.allDay[D[0]].tasks;
-  ok(lane.length > 3, `today's lane has only ${lane.length} tasks to overflow with`);
-  await page.click(`[data-dayhead="${D[0]}"] [data-action="allday-more"]`);
-  const hidden = await page.locator('.menu .menu-item .label').allTextContents();
-  expect(hidden, lane.slice(2).map((item) => item.title), 'the tasks the lane left out');
-  await menuItem(hidden[0]).click();
-  await until((s) => s.detail && s.detail.title === hidden[0], 'the one chosen, opened');
-  await closeDetail();
+// The calendar some other way for a while, and then as every check finds it.
+async function inCalendar({ layout = 'calendar', scale, hours = false, size }, body) {
+  const show = (on) => page.evaluate((want) => { if (C.ui.hours !== want) C.actions['cal-hours'](); }, on);
+  try {
+    if (size) await page.setViewportSize(size);
+    await call('setLayout', { value: layout });
+    await show(hours);
+    await page.evaluate((value) => C.setScale(value), scale);
+    await settle((await until((s) => s.calendar.scale === scale && s.ui.layout === layout, `the calendar as a ${scale}`)).version);
+    await page.waitForTimeout(450);
+    await body();
+  } finally {
+    if (size) await page.setViewportSize({ ...WINDOW });
+    await show(true);
+    await call('select', { ids: [] });
+    await call('setLayout', { value: 'split' });
+    await call('calendar', { scale: SCALE });
+    await call('calendar', { today: true });
+    await settle((await until((s) => s.calendar.scale === SCALE && s.ui.layout === 'split', 'the calendar as it was')).version);
+    await page.waitForTimeout(450);
+  }
+}
+// A day of the month that is showing, other than today, and where it is in it.
+const nearby = (s) => { const i = s.calendar.days.indexOf(s.today); return i + 1 < s.calendar.days.length ? i + 1 : i - 1; };
+const sameClock = (ms, other) => clock(ms).split('@')[1] === clock(other).split('@')[1];
+const onDay = (index) => page.evaluate((i) => Array.from(document.querySelectorAll(`[data-dayhead="${i}"] .day-item .name`)).map((n) => n.lastChild.textContent), index);
+
+check('a month says what is on each day, and things are ticked, moved and typed there', async () => {
+  await inCalendar({ scale: 'month', size: { width: 1180, height: 1500 } }, async () => {
+    const before = await state();
+    const { days } = before.calendar;
+    ok([28, 35, 42].includes(days.length) && new Date(days[0]).getDay() === 1, `${days.length} days from a ${new Date(days[0]).toDateString()}`);
+    const today = days.indexOf(before.today);
+    const other = nearby(before);
+    const shown = await onDay(today);
+    for (const title of ['Book the dentist', 'Draft the release notes', 'Ship the web interface']) ok(shown.includes(title), `${title} is not on today: ${JSON.stringify(shown)}`);
+
+    const dentist = task(before, 'Book the dentist');
+    await page.click(`[data-dayhead="${today}"] .day-item[data-id="${dentist.id}"] .check`);
+    await until((s) => s.calendar.allDay[today].tasks.some((item) => item.id === dentist.id && item.done), 'the one ticked, done and still on its day');
+    await undo();
+
+    // A task with an hour keeps it when it changes day; one without gets none.
+    const draft = entry(before, 'Draft the release notes');
+    await drag(await centre(`.day-item[data-id="${draft.taskID}"]`), await centre(`[data-dayhead="${other}"]`));
+    const moved = await until((s) => { const e = entry(s, draft.title); return e && e.day === other; }, 'the release notes on the day they were dropped on');
+    ok(sameClock(entry(moved, draft.title).start, draft.start), 'it lost its hour on the way');
+    await undo();
+    await drag(await centre(`.day-item[data-id="${dentist.id}"]`), await centre(`[data-dayhead="${other}"]`));
+    await until((s) => s.calendar.allDay[other].tasks.some((item) => item.id === dentist.id), 'the dentist on that day, with no time');
+    await undo();
+
+    // Dropped back where it came from it has not been moved at all.
+    const still = data(await state());
+    const from = await centre(`.day-item[data-id="${dentist.id}"]`);
+    await drag(from, { x: from.x + 8, y: from.y + 60 });
+    await page.waitForTimeout(300);
+    ok(data(await state()) === still, 'dropping it on its own day changed something');
+
+    await page.click(`[data-dayhead="${other}"] > .rest`);
+    await page.keyboard.type('Ring the plumber 3pm');
+    await page.keyboard.press('Enter');
+    const typed = await until((s) => entry(s, 'Ring the plumber'), 'the task typed onto a day');
+    expect(entry(typed, 'Ring the plumber').day, other, 'the day it went to');
+    ok(clock(entry(typed, 'Ring the plumber').start).endsWith('@15:00'), 'three o\'clock');
+    await page.keyboard.type('thrown away');
+    await page.keyboard.press('Escape');
+    await page.locator('.day-field').waitFor({ state: 'detached', timeout: 2000 });
+    await undo();
+    ok(!entry(await state(), 'Ring the plumber'), 'undo left it there');
+  });
+});
+
+check('a day of a month with more than it has room for lets the rest be reached', async () => {
+  await inCalendar({ scale: 'month', size: { width: 1180, height: 640 } }, async () => {
+    const s = await state();
+    const today = s.calendar.days.indexOf(s.today);
+    const shown = await onDay(today);
+    await page.click(`[data-dayhead="${today}"] [data-action="allday-more"]`);
+    const rest = await page.locator('.menu .menu-item').count();
+    expect(shown.length + rest, s.calendar.allDay[today].tasks.length + s.calendar.entries.filter((e) => e.day === today && e.kind === 'block').length, 'what shows and what the menu has');
+    await menuItem('Read chapter 4').click();
+    await until((now) => now.detail && now.detail.title === 'Read chapter 4', 'the one chosen, opened');
+    await closeDetail();
+    await page.click(`[data-dayhead="${today}"] .cell-head .num`);
+    await until((now) => now.calendar.scale === 'day' && now.calendar.days[0] === s.today, 'the day whose number was pressed');
+  });
+});
+
+check('a week is every day\'s whole list, and the hours come when asked for', async () => {
+  await inCalendar({ scale: SCALE, layout: 'split' }, async () => {
+    const s = await state();
+    expect(await page.locator('.cal-cols').count(), 0, 'grids before it was asked for');
+    const shown = await onDay(D[0]);
+    expect(shown.length, s.calendar.allDay[D[0]].tasks.length + s.calendar.entries.filter((e) => e.day === D[0] && e.kind === 'block').length, 'things on today');
+    // No title squeezed to a letter a line by the time in front of it.
+    const thin = await page.evaluate(() => Array.from(document.querySelectorAll('.cal-board .name')).map((n) => n.getBoundingClientRect().height).filter((h) => h > 16 * 7 + 1).length);
+    expect(thin, 0, 'titles more than seven lines tall');
+    await page.click('[data-action="cal-hours"]');
+    await page.waitForSelector('.cal-cols');
+    expect((await onDay(D[0])).length, s.calendar.allDay[D[0]].tasks.length, 'things over the grid, the rest being on it');
+    ok(await page.evaluate(() => { const t = document.querySelector('.cal-title .short'); return t.scrollWidth <= t.clientWidth; }), 'the dates in the title are cut off');
+    await page.reload();
+    await page.waitForSelector('.cal-cols');
+  });
 });
 
 check('subtasks reorder by dragging, among themselves', async () => {
@@ -1116,7 +1230,7 @@ check('the page takes the system\'s accent colour and its clock', async () => {
 // ---- Run -------------------------------------------------------------------
 
 const browser = await webkit.launch();
-const context = await browser.newContext({ viewport: { width: 1180, height: 760 }, deviceScaleFactor: 2, colorScheme: process.env.CADENCE_SCHEME || 'light' });
+const context = await browser.newContext({ viewport: { ...WINDOW }, deviceScaleFactor: 2, colorScheme: process.env.CADENCE_SCHEME || 'light' });
 if (cookie) {
   const [name, value] = cookie.split(/=(.*)/s);
   await context.addCookies([{ name, value, url: base, httpOnly: true, sameSite: 'Strict' }]);
@@ -1157,6 +1271,10 @@ await call('calendar', { today: true });
 }
 await page.goto(base + '/');
 await page.waitForSelector('.row[data-id]');
+// Most of what is dragged here is dragged onto the hours, which are put away
+// until somebody asks for them.
+await page.evaluate(() => { if (!C.ui.hours) C.actions['cal-hours'](); });
+await page.waitForSelector('.cal-cols');
 await page.waitForTimeout(300);
 
 let failed = 0;

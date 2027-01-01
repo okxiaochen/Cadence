@@ -673,5 +673,12 @@ final class StoreTests: XCTestCase {
         let allDay = try database.writer.read { db in try TodoRepository.allDay(db, in: week) }
 
         XCTAssertEqual(allDay.map(\.todo.title), ["All day"])
+
+        // The calendar keeps what was done on the day it was for, after what
+        // was not. An agenda, which is what is left to do, does not.
+        let onTheCalendar = try database.writer.read { db in
+            try TodoRepository.allDay(db, in: week, includingDone: true)
+        }
+        XCTAssertEqual(onTheCalendar.map(\.todo.title), ["All day", "Already done"])
     }
 }

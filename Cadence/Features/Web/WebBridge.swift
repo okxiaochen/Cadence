@@ -31,6 +31,8 @@ enum WebInterface {
         static let layout = "webInterfaceLayout"
         static let showsSidebar = "webInterfaceShowsSidebar"
         static let sizes = "webInterfaceSizes"
+        static let scale = "webInterfaceScale"
+        static let hours = "webInterfaceHours"
     }
 }
 
@@ -90,6 +92,12 @@ final class WebBridge {
         self.isOneDevices = isOneDevices
         self.model = model
         self.preferences = preferences
+        if !isOneDevices {
+            if let scale = defaults.string(forKey: WebInterface.Key.scale).flatMap(CalendarScale.init(rawValue:)) {
+                model.calendarScale = scale
+            }
+            model.onScaleChange = { [defaults] in defaults.set($0.rawValue, forKey: WebInterface.Key.scale) }
+        }
         refresh()
 
         // The View menu writes layout and sidebar straight to defaults, which
@@ -173,6 +181,7 @@ final class WebBridge {
         [
             "layout": layout,
             "sidebar": showsSidebar,
+            "hours": defaults.bool(forKey: WebInterface.Key.hours),
             // The page owns these and ignores them after its first look, but
             // a page loaded later has to be handed the ones it left.
             "sizes": (defaults.dictionary(forKey: WebInterface.Key.sizes) ?? [:]) as NSDictionary,
@@ -199,6 +208,7 @@ final class WebBridge {
             "ui": [
                 "layout": layout,
                 "sidebar": showsSidebar,
+                "hours": defaults.bool(forKey: WebInterface.Key.hours),
                 "sizes": defaults.dictionary(forKey: WebInterface.Key.sizes) ?? [:],
             ] as [String: Any],
             "prefs": [
@@ -454,11 +464,13 @@ final class WebBridge {
         case .authorized: access = "authorized"
         }
 
+        let isMonth = model.calendarScale == .month
         return [
             "scale": model.calendarScale.rawValue,
+            "month": isMonth ? ms(CalendarScale.month(of: model.calendarAnchor)) : NSNull(),
             "scales": CalendarScale.allCases.map { ["id": $0.rawValue, "title": $0.title] },
             "days": days.map(ms),
-            "title": CalendarRange.title(for: days),
+            "title": isMonth ? CalendarRange.title(forMonthOf: model.calendarAnchor) : CalendarRange.title(for: days),
             "entries": entries,
             "allDay": allDay,
             "busy": busy,
@@ -589,7 +601,13 @@ final class WebBridge {
             guard !parsed.isEmpty else { return NSNull() }
             // A day section files under its own day unless the text names one.
             let sectionDay = a.optionalDate("day")
-            var typed = parsed.scheduledAt ?? parsed.dueAt
+            var scheduledAt = parsed.scheduledAt
+            if let typed = scheduledAt, let sectionDay, parsed.timeOnly || parsed.dateIsImplied {
+                let day = parsed.repeats?.first(onOrAfter: sectionDay, calendar: .current) ?? sectionDay
+                let time = Calendar.current.dateComponents([.hour, .minute], from: typed)
+                scheduledAt = Calendar.current.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: day) ?? typed
+            }
+            var typed = scheduledAt ?? parsed.dueAt
             if let rule = parsed.repeats, parsed.dateIsImplied, parsed.scheduledAt == nil, let sectionDay {
                 typed = rule.first(onOrAfter: sectionDay, calendar: .current)
             }
@@ -600,8 +618,11 @@ final class WebBridge {
                 priority: parsed.priority,
                 estimateMinutes: parsed.estimateMinutes,
                 dueAt: sectionDay == nil ? parsed.dueAt : (typed ?? sectionDay),
-                scheduledAt: parsed.scheduledAt,
-                repeats: parsed.repeats
+                scheduledAt: scheduledAt,
+                repeats: parsed.repeats,
+                // Typed on the calendar with no list beside it: the list that
+                // is out of sight has no say in where it goes.
+                context: a.optionalBool("alone") == true ? CaptureContext(projectID: nil, tagNames: [], dueAt: nil) : nil
             )
             return ["id": id ?? ""]
         case "toggleDone":
@@ -807,6 +828,9 @@ final class WebBridge {
             model.undoManager?.redo()
 
         // The page's own layout
+        case "setHours":
+            defaults.set(try a.bool("value"), forKey: WebInterface.Key.hours)
+            arrangementChanged()
         case "setLayout":
             guard let mode = WorkspaceMode(rawValue: try a.string("value")) else { throw badValue() }
             defaults.set(mode.rawValue, forKey: WebInterface.Key.layout)

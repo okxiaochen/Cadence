@@ -116,6 +116,24 @@ and `WorkspaceMode` — list, calendar, split — is the only switch left in the
 window's header. The sidebar no longer changes with what is on screen, which is what
 the "each workspace brings its own sidebar" rule existed to avoid.
 
+**The calendar is days first, and hours when something needs one.** It was a grid
+of hours with a lane of three along the top, and it was mostly empty: nearly
+every task has a date and no time, and a grid can only show the time. So it
+opens on a month with what is on each day written in it; three days and a week are
+each day's whole list, with the grid under them behind **Hours**, which is
+remembered; and one day always has the grid, being the view for giving things a
+time. Do not answer "the calendar looks empty" by giving tasks times by
+themselves: that fills it with things nobody decided.
+
+- Dropped on a day where there is no grid, a task changes its date and **keeps
+  its time**. Dropped on a day's heading over a grid, it gives the time up: there,
+  the hours to put it on are an inch lower.
+- What is typed onto a day is that day's, and so is a time typed with no date
+  (`ParsedCapture.timeOnly`), which anywhere else is the next one there is.
+- A task that repeats shows its one and only. The ones to come are not rows, and
+  drawing what cannot be ticked or moved would say that they were.
+- `C.hasGrid()` is the one place that says whether there are hours on screen.
+
 ## Visual language
 
 `Features/Shared/DesignSystem.swift` holds the spacing scale (`Metrics`), type
@@ -634,8 +652,8 @@ been let go is behind the one that replaces it.
 **A phone** is the same page with `.phone` on the root (`C.phone`: under 560pt,
 never the app's window): list *or* calendar, the sidebar and an open task each
 over the whole of it, and bigger type and targets. Everything about it is in the
-last section of `app.css`. It opens the calendar on three days, but only where
-its view is its own — on a Mac's that would turn the window's page.
+last section of `app.css`. Its month is marks, with the list of the day that was
+pressed under it.
 
 A browser no longer polls. `GET /api/version?after=N` is held until there is a
 version past N or 25 seconds pass, so a change on the Mac is on the device at

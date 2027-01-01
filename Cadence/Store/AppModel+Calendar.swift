@@ -31,7 +31,7 @@ extension AppModel {
                 blocks: try TodoRepository.scheduledBlocks(db, in: range),
                 sessions: try ProgressRepository.sessions(db, in: range),
                 unscheduled: try TodoRepository.unscheduled(db),
-                due: try TodoRepository.allDay(db, in: range)
+                due: try TodoRepository.allDay(db, in: range, includingDone: true)
             )
         }
         calendarCancellable = observation.start(
@@ -77,10 +77,7 @@ extension AppModel {
     }
 
     func stepCalendar(by direction: Int) {
-        let days = calendarScale.strideDays * direction
-        if let next = Calendar.current.date(byAdding: .day, value: days, to: calendarAnchor) {
-            calendarAnchor = next
-        }
+        if let next = calendarScale.step(calendarAnchor, by: direction) { calendarAnchor = next }
     }
 
     /// Everything the grid draws — the plan and the record — laid out together,
@@ -91,11 +88,12 @@ extension AppModel {
         return CalendarLayout.position(planned + tracked, days: visibleDays)
     }
 
-    /// All-day events, grouped by the day column they belong to.
+    /// All-day events, on every day they last.
     func allDayEvents(on day: Date) -> [BusyEvent] {
         let calendar = Calendar.current
+        let next = calendar.date(byAdding: .day, value: 1, to: day) ?? day
         return eventKit.events.filter {
-            $0.isAllDay && calendar.isDate($0.start, inSameDayAs: day)
+            $0.isAllDay && $0.start < next && ($0.end > day || calendar.isDate($0.start, inSameDayAs: day))
         }
     }
 

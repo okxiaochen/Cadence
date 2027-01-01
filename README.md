@@ -5,7 +5,7 @@ agenda, and two-way Apple Reminders sync.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-dark.png">
-  <img alt="The Cadence window: projects and tags on the left, today's tasks in the middle, the week's calendar on the right" src="docs/images/window-light.png">
+  <img alt="The Cadence window: projects and tags on the left, today's tasks in the middle, a month of them on the right" src="docs/images/window-light.png">
 </picture>
 
 **Drag a task onto the calendar to give it a time.** The block shows where it
@@ -67,7 +67,8 @@ installed app. Opt in per run with `CADENCE_RESET_DB=1`.
 
 - Tasks with projects, tags, notes, and subtasks
 - Repeating tasks: `every weekday`, `every 2 weeks on monday`, `every month on the 1st`
-- A week/day calendar where you drag tasks onto the grid to schedule them
+- A month with what is on each day, and a week or a day with hours to drag tasks
+  onto when something needs a time
 - Your real Apple Calendar shown behind your blocks as a read-only busy overlay
 - Open tasks mirrored to an Apple Reminders list, so they reach your phone and
   Siri — tick one there and it completes here

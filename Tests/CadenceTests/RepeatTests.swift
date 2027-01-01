@@ -104,6 +104,10 @@ final class RepeatRuleTests: XCTestCase {
         XCTAssertEqual(standup.scheduledAt, day("2027-02-01").addingTimeInterval(9.5 * 3600), "today's has gone by")
         XCTAssertEqual(parse("Standup every weekday 9:30am", hour: 8).scheduledAt, day("2027-01-29").addingTimeInterval(9.5 * 3600))
 
+        XCTAssertTrue(parse("Call Dana 3pm").timeOnly)
+        XCTAssertFalse(parse("Call Dana tomorrow 3pm").timeOnly)
+        XCTAssertFalse(parse("Call Dana tomorrow").timeOnly)
+
         let dated = parse("Rent every month 2/5")
         XCTAssertEqual(dated.dueAt, day("2027-02-05"))
         XCTAssertFalse(dated.dateIsImplied)

@@ -13,6 +13,17 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **The calendar opens on a month, with your tasks written on their days.** Tick
+  one where it is, drag it to another day, or press an empty part of a day and type.
+- **A week is each day's whole list**, not a grid of hours with room for three. Press
+  Hours to see the grid underneath when something needs a time; it stays as you
+  leave it. A single day always has its hours.
+- **On a phone** the month is a row of dots for each day, and pressing a day lists
+  what is on it.
+- A time typed onto a day, like `call Dana 3pm`, is that day at three and not the
+  next three o'clock there is.
+- What you finish stays on its day in the calendar, crossed out.
+
 ## 0.21.0 — 2027-01-01
 
 - **Tasks can repeat.** Every day, every weekday, every two weeks on Monday and
