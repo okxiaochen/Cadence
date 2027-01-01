@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.20.0 — 2027-01-01
+
 - **Upcoming is everything with a date, and Anytime is everything without.**
   Upcoming goes a day at a time for a week and then by the month, however far
   off. Anytime is what could be done whenever. Nothing is in both, and nothing
