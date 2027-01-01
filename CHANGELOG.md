@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.22.1 — 2027-01-01
+
 - On an iPhone's Home Screen, the buttons along the top are no longer cut off at
   their upper edge.
 - On an iPad's Home Screen, the sidebar's grey goes all the way up, without a
