@@ -88,7 +88,8 @@ enum MCP {
         Times without a zone are the user's own (\(TimeZone.current.identifier)), and every answer says what time \
         it is now, so work out "tomorrow" from that. Tasks are named by the 8-character id the tools print; look \
         one up before changing it. A project has to exist already; a tag is created by using it. Nothing here \
-        deletes a task: to drop one, use task_edit with status cancelled. "busy" is time taken by meetings on the \
+        deletes a task: to drop one, use task_edit with status cancelled. Something done again and again is one task \
+        with a repeat, not one for each time: finishing it, or cancelling it to skip one, files the next. "busy" is time taken by meetings on the \
         user's other calendars, which are not described.
         """
     }

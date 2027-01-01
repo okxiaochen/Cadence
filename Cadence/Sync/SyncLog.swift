@@ -24,7 +24,8 @@ enum SyncLog {
         Table(name: "tag", columns: ["id", "name", "colorHex"]),
         Table(name: "task", columns: [
             "id", "title", "notes", "status", "priority", "estimateMinutes", "projectID", "parentID",
-            "dueAt", "deferAt", "sortOrder", "createdAt", "updatedAt", "completedAt", "externalID"
+            "dueAt", "deferAt", "sortOrder", "createdAt", "updatedAt", "completedAt", "externalID",
+            "repeatRule", "repeatDay"
         ]),
         Table(name: "task_tag", columns: ["taskID", "tagID"], key: ["taskID", "tagID"]),
         Table(name: "time_block", columns: ["id", "taskID", "startAt", "endAt", "isAllDay", "source", "createdAt"]),
@@ -32,6 +33,48 @@ enum SyncLog {
     ]
 
     static func table(_ name: String) -> Table? { tables.first { $0.name == name } }
+
+    /// Columns that came after `v16_sync`, each with a migration of its own to
+    /// put it in the trigger. That one runs before they exist.
+    private static let since16: Set<String> = ["repeatRule", "repeatDay"]
+
+    private static let quiet = "(SELECT applying FROM sync_state) = 0"
+
+    /// A later edit is always the later edit, whatever two clocks say:
+    /// changing a row you can see beats what you saw.
+    private static func note(_ table: Table, _ row: String, deleted: Int) -> String {
+        let key = table.key.map { "\(row).\($0)" }.joined(separator: " || '/' || ")
+        return """
+            UPDATE sync_state SET seq = seq + 1;
+            INSERT INTO sync_row (tbl, key, seq, changedAt, deleted)
+            VALUES ('\(table.name)', \(key), (SELECT seq FROM sync_state),
+                    CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER), \(deleted))
+            ON CONFLICT (tbl, key) DO UPDATE SET
+              seq = excluded.seq,
+              changedAt = max(excluded.changedAt, sync_row.changedAt + 1),
+              deleted = excluded.deleted,
+              mergedInto = NULL;
+            """
+    }
+
+    private static func updateTrigger(_ table: Table, _ columns: [String]) -> String {
+        """
+        CREATE TRIGGER sync_\(table.name)_update AFTER UPDATE ON \(table.name)
+        WHEN \(quiet) AND (\(columns.map { "OLD.\($0) IS NOT NEW.\($0)" }.joined(separator: " OR ")))
+        BEGIN \(note(table, "NEW", deleted: 0)) END;
+        """
+    }
+
+    /// `v17_repeat`.
+    static func migrateRepeat(_ db: Database) throws {
+        let task = table("task")!
+        try db.execute(sql: "DROP TRIGGER sync_task_update")
+        try db.execute(sql: updateTrigger(task, task.columns))
+        // A server may have been sending these for a while to a copy that had
+        // nowhere to put them. Heard again from the start, they are taken;
+        // not heard, the next edit here would send back that there are none.
+        try db.execute(sql: "UPDATE sync_state SET pulled = 0")
+    }
 
     /// `v16_sync`. As shipped, so not to be edited: see `AppDatabase.migrator`.
     static func migrate(_ db: Database) throws {
@@ -66,32 +109,12 @@ enum SyncLog {
                 SELECT '\(table.name)', \(key), 1, 0 FROM \(table.name)
                 """)
 
-            // A later edit is always the later edit, whatever two clocks say:
-            // changing a row you can see beats what you saw.
-            func note(_ row: String, deleted: Int) -> String {
-                let key = table.key.map { "\(row).\($0)" }.joined(separator: " || '/' || ")
-                return """
-                    UPDATE sync_state SET seq = seq + 1;
-                    INSERT INTO sync_row (tbl, key, seq, changedAt, deleted)
-                    VALUES ('\(table.name)', \(key), (SELECT seq FROM sync_state),
-                            CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER), \(deleted))
-                    ON CONFLICT (tbl, key) DO UPDATE SET
-                      seq = excluded.seq,
-                      changedAt = max(excluded.changedAt, sync_row.changedAt + 1),
-                      deleted = excluded.deleted,
-                      mergedInto = NULL;
-                    """
-            }
-            let quiet = "(SELECT applying FROM sync_state) = 0"
-            let differs = table.columns.map { "OLD.\($0) IS NOT NEW.\($0)" }.joined(separator: " OR ")
             try db.execute(sql: """
                 CREATE TRIGGER sync_\(table.name)_insert AFTER INSERT ON \(table.name) WHEN \(quiet)
-                BEGIN \(note("NEW", deleted: 0)) END;
-                CREATE TRIGGER sync_\(table.name)_update AFTER UPDATE ON \(table.name)
-                WHEN \(quiet) AND (\(differs))
-                BEGIN \(note("NEW", deleted: 0)) END;
+                BEGIN \(note(table, "NEW", deleted: 0)) END;
+                \(updateTrigger(table, table.columns.filter { !since16.contains($0) }))
                 CREATE TRIGGER sync_\(table.name)_delete AFTER DELETE ON \(table.name) WHEN \(quiet)
-                BEGIN \(note("OLD", deleted: 1)) END;
+                BEGIN \(note(table, "OLD", deleted: 1)) END;
                 """)
         }
         try db.execute(sql: "UPDATE sync_state SET seq = 1")

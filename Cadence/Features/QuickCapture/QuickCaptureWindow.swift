@@ -80,7 +80,8 @@ final class QuickCaptureController: NSObject, NSWindowDelegate {
             priority: parsed.priority,
             estimateMinutes: parsed.estimateMinutes,
             dueAt: parsed.dueAt,
-            scheduledAt: parsed.scheduledAt
+            scheduledAt: parsed.scheduledAt,
+            repeats: parsed.repeats
         )
         hide()
     }

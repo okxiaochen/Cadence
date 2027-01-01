@@ -202,7 +202,8 @@ final class UpgradeTests: XCTestCase {
                 "v13_approved_command",
                 "v14_approval_scope",
             "v15_run_title",
-            "v16_sync"
+            "v16_sync",
+            "v17_repeat"
             ],
             "A shipped migration was renamed or removed. Add a new one instead — "
                 + "users who already ran the old one will never re-run it."

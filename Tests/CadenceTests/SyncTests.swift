@@ -363,7 +363,7 @@ final class SyncTests: XCTestCase {
                 let copy = copies.randomElement(using: &random)!
                 let ids = try copy.writer.read { try String.fetchAll($0, sql: "SELECT id FROM task ORDER BY id") }
                 let id = ids.randomElement(using: &random)
-                switch Int.random(in: 0..<11, using: &random) {
+                switch Int.random(in: 0..<13, using: &random) {
                 case 0, 1: try add("Task \(Int.random(in: 0..<999, using: &random))", to: copy, tags: ["a", "B", "c"].filter { _ in Bool.random(using: &random) })
                 case 2: if let id { try add("Under", to: copy, parent: id) }
                 case 3: if let id { try edit(id, on: copy) { $0.title = "Renamed \($0.title.count)" } }
@@ -371,6 +371,10 @@ final class SyncTests: XCTestCase {
                 case 5, 6: if let id { try block(id, on: copy, hour: Int.random(in: 8..<18, using: &random), minutes: 30) }
                 case 7: if let id { try copy.writer.write { try TodoRepository.complete($0, id: id) } }
                 case 8: if let id { _ = try copy.writer.write { try ProgressRepository.startSession($0, taskID: id, stoppingOthers: false) } }
+                case 10: if let id { try copy.writer.write { db in
+                    try TodoRepository.setRepeat(db, id: id, rule: [RepeatRule(unit: .day), RepeatRule(unit: .month, day: 31), nil].randomElement(using: &random)!)
+                } }
+                case 11: if let id { try copy.writer.write { try TodoRepository.setStatus($0, id: id, status: .todo) } }
                 case 9: try copy.writer.write { db in
                     if let tag = try Tag.fetchOne(db) { try CatalogRepository.deleteTag(db, id: tag.id) }
                 }
@@ -390,6 +394,42 @@ final class SyncTests: XCTestCase {
             XCTAssertEqual(rules.2, 0, "two clocks on one task (seed \(seed))")
             XCTAssertEqual(rules.3, 0, "a tag left under its holding name (seed \(seed))")
         }
+    }
+
+    /// Both out of touch, both finish the same task: one next one and not two.
+    func testARepeatingTaskFinishedOnTwoCopiesHasOneNext() throws {
+        let id = try add("Check the statement", to: mac, tags: ["money"])
+        try add("Card one", to: mac, parent: id)
+        try mac.writer.write { try TodoRepository.setRepeat($0, id: id, rule: RepeatRule(unit: .month, day: 1)) }
+        try block(id, on: mac, hour: 9, minutes: 30)
+        try syncAll()
+        for copy in [mac!, other!] { try copy.writer.write { try TodoRepository.complete($0, id: id) } }
+        try syncAll()
+        try assertAgree()
+        let (open, blocks) = try server.writer.read { db in
+            (try Todo.fetchAll(db, sql: "SELECT * FROM task WHERE status = 'todo' ORDER BY parentID IS NOT NULL"),
+             try TimeBlock.fetchAll(db, sql: "SELECT * FROM time_block WHERE taskID <> ?", arguments: [id]))
+        }
+        XCTAssertEqual(open.map(\.title), ["Check the statement", "Card one"])
+        XCTAssertEqual(open[1].parentID, open[0].id)
+        XCTAssertEqual(blocks.map(\.taskID), [open[0].id])
+    }
+
+    /// A Mac that was updated after its server had been given a rule.
+    func testARuleHeardBeforeThereWasAnywhereToPutItIsNotLost() throws {
+        let id = try add("Water the plants", to: mac)
+        try syncAll()
+        try server.writer.write { try TodoRepository.setRepeat($0, id: id, rule: RepeatRule(unit: .week, weekdays: [2])) }
+        try syncAll()
+        // As the older version would have left it, and as the update leaves it.
+        try mac.writer.write { db in
+            try db.execute(sql: "UPDATE sync_state SET applying = 1")
+            try db.execute(sql: "UPDATE task SET repeatRule = NULL, repeatDay = NULL")
+            try db.execute(sql: "UPDATE sync_state SET applying = 0, pulled = 0")
+        }
+        try syncAll()
+        try assertAgree()
+        XCTAssertNotNil(try mac.writer.read { try TodoRepository.fetch($0, id: id)?.repeats })
     }
 
     private struct Seeded: RandomNumberGenerator {

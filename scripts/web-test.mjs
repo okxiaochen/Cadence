@@ -764,6 +764,85 @@ check('a new day keeps a block\'s hour, a typed time keeps its day, and any time
   }
 });
 
+check('a task is made to repeat, and finishing it files the next one', async () => {
+  const before = await state();
+  const title = 'Water the plants';
+  const all = (s) => s.sections.flatMap((section) => section.items).filter((item) => item.title === title);
+  const pill = () => page.textContent('.detail [data-action="prop-repeat"]');
+  const choose = async (label) => {
+    await page.click('.detail [data-action="prop-repeat"]');
+    await menuItem(label).click();
+  };
+  await call('setSelection', { key: 'smart.upcoming' });
+  const { id } = await call('createTask', { text: `${title} every 2 weeks` });
+  try {
+    await until((s) => all(s).length === 1, 'the task');
+    await openDetail(id);
+    ok((await pill()).startsWith('Every 2 weeks on '), `what was typed came out as ${await pill()}`);
+    ok(await page.locator(`.row[data-id="${id}"] .repeats`).count(), 'its row does not say that it repeats');
+
+    await choose('Every day');
+    await until((s) => s.detail && s.detail.repeat === 'Every day', 'every day');
+
+    // Every 3 weeks on two days, chosen by pressing.
+    await choose('Custom…');
+    await page.selectOption('.repeat-form [name="unit"]', 'week');
+    await page.fill('.repeat-form [name="every"]', '3');
+    for (const day of [2, 5]) {
+      const button = page.locator(`.repeat-form [data-weekday="${day}"]`);
+      if (!(await button.getAttribute('class')).includes('on')) await button.click();
+    }
+    for (const day of [1, 3, 4, 6, 7]) {
+      const button = page.locator(`.repeat-form [data-weekday="${day}"]`);
+      if ((await button.getAttribute('class')).includes('on')) await button.click();
+    }
+    await page.click('.repeat-form [data-do="done"]');
+    await until((s) => s.detail && s.detail.repeat === 'Every 3 weeks on Mon and Thu', 'two days every three weeks');
+
+    await choose('Custom: ');
+    await page.selectOption('.repeat-form [name="unit"]', 'month');
+    await page.fill('.repeat-form [name="every"]', '1');
+    await page.click('.repeat-form .last');
+    await page.click('.repeat-form [data-do="done"]');
+    const monthly = await until((s) => s.detail && s.detail.repeat === 'Every month on the last day', 'the last of the month');
+    const due = new Date(monthly.detail.dueAt);
+    due.setDate(due.getDate() + 1);
+    expect(due.getDate(), 1, 'the day after it');
+
+    // Until a day, which a change to how often leaves alone.
+    await choose('Until…');
+    await page.fill('.date-picker [name="phrase"]', 'in 900 days');
+    await page.keyboard.press('Enter');
+    const ending = await until((s) => s.detail && s.detail.repeating.until, 'the day it stops');
+    const last = new Date(); last.setHours(0, 0, 0, 0); last.setDate(last.getDate() + 900);
+    expect(ending.detail.repeating.until, last.getTime(), 'the day it stops');
+    await page.click('.date-picker [data-do="done"]');
+    await choose('Every day');
+    const daily = await until((s) => s.detail && s.detail.repeating.often === 'Every day', 'every day again');
+    expect(daily.detail.repeating.until, last.getTime(), 'when it stops, after changing how often');
+    await undo();
+    ok((await pill()).startsWith('Every month on the last day until '), `the button says ${await pill()}`);
+
+    await page.click('.detail .detail-title-row [data-action="toggle-done"]');
+    const after = await until((s) => all(s).some((item) => item.id !== id && !item.done), 'the next one');
+    const next = all(after).filter((item) => !item.done);
+    expect(next.length, 1, 'how many are still to do');
+    const then = new Date(next[0].dueAt);
+    then.setDate(then.getDate() + 1);
+    expect([then.getDate(), (then.getMonth() - due.getMonth() + 12) % 12], [1, 1], 'a month on, on its last day');
+    await undo();
+    await until((s) => all(s).length === 1 && all(s)[0].id === id && !all(s)[0].done, 'undoing it taking the next one back');
+
+    await choose('Don’t Repeat');
+    await until((s) => s.detail && !s.detail.repeat, 'it not repeating');
+    ok(!(await page.locator(`.row[data-id="${id}"] .repeats`).count()), 'its row still says that it repeats');
+  } finally {
+    await closeDetail();
+    await call('delete', { ids: [id] });
+    await call('setSelection', { key: before.query.selection });
+  }
+});
+
 check('a deferred task says so on its face, and any day can be chosen', async () => {
   const subject = task(await state(), 'Buy a birthday present for Sam');
   await openDetail(subject.id);

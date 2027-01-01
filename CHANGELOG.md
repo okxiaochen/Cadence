@@ -13,6 +13,19 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Tasks can repeat.** Every day, every weekday, every two weeks on Monday and
+  Thursday, every month on the 1st or the last day, every year, for ever or until a day
+  you choose. Set it with Repeat in a task's details, or type it:
+  `Check the card every month on the 1st until Dec 31`.
+- **There is only ever one of them on your list.** Tick it, on any device, and
+  the next one appears with its notes, tags, time and subtasks. Doing it late
+  does not move the ones after it, and any you missed are passed over.
+- Ticked it by mistake? Undo, or untick it, and the next one goes again. To skip
+  one, set it to Cancelled. To stop, choose Don't Repeat.
+- An AI or the `cadence` command can set it too, with `--repeat "every monday"`.
+
+If your tasks are on a server of your own, update the server before your Macs.
+
 ## 0.20.0 — 2027-01-01
 
 - **Upcoming is everything with a date, and Anytime is everything without.**

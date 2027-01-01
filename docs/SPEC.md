@@ -467,7 +467,7 @@ Implementation notes:
   gets used and cold memories sink.
 
 ### M6 — Later, if wanted
-Recurrence (`EKRecurrenceRule` semantics), saved smart filters with a small
+Saved smart filters with a small
 query DSL, review mode (weekly review flow), export/import JSON, Shortcuts
 actions, per-project time budgets.
 

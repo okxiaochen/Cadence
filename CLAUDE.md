@@ -448,6 +448,20 @@ capture, undo — maintains them without call-site logic:
 - a scheduled task's **estimate is its block's length**. Resizing changes the
   estimate; editing the estimate resizes the block.
 
+**A repeating task is one task at a time** (`RepeatRule`, `RepeatSeries`).
+Finishing it, in `TodoRepository.setStatus` and nowhere else, makes the next.
+
+- The next one's id is worked out from the last one's, so two copies that both
+  finish it out of touch make one task and not two. Never give it a fresh UUID.
+- `repeatDay` is the day this one of the series is *for*, and `dueAt` is where it
+  has been put. The next is counted from the first, so moving one moves only it.
+- Cancelling skips one. Clearing the rule or deleting the task ends the series.
+- Anything that may finish a task passes `makingNext: true` to `mutate`, or
+  undoing it leaves the next one behind. Putting one back takes the next one
+  away only if nobody has touched it (`updatedAt == createdAt`).
+- `RepeatRule.phrase` is what `RepeatRule(phrase:)` reads. The page's form makes
+  words too, so there is one reader. A subtask has no rule of its own.
+
 A `time_block` is a **plan**; `progress_entry` is the **record** — time actually
 spent (a `session`, running while `endedAt` is null — several may run at once,
 but never two on the same task) and
@@ -775,7 +789,8 @@ cost all of that.
   two processes and only the database sees both. One row per row, holding when
   it last changed. `externalEventID` is left out: it is this Mac's calendar's.
   A new column on a synced table has to be added to `SyncLog.tables` *and* the
-  update trigger remade in a new migration, or it silently does not travel.
+  update trigger remade in a new migration, or it silently does not travel. And
+  to `since16`, as `v16_sync` runs before it exists; see `migrateRepeat`.
 - The later change stands, row by row. `changedAt` is never less than one more
   than what it replaces, so an edit to something you can see beats it whatever
   two clocks say.

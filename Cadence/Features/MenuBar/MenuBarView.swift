@@ -437,6 +437,7 @@ struct MenuBarView: View {
             estimateMinutes: parsed.estimateMinutes,
             dueAt: parsed.dueAt,
             scheduledAt: parsed.scheduledAt,
+            repeats: parsed.repeats,
             context: model.menuBarCaptureContext
         )
         newTask = ""

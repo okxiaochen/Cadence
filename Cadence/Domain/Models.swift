@@ -104,6 +104,19 @@ struct Todo: Identifiable, Codable, Hashable, FetchableRecord, PersistableRecord
     /// `meegle:<space>:<id>`. Namespaced so connectors cannot collide, and
     /// uniquely indexed so importing twice revises rather than duplicates.
     var externalID: String?
+    /// How often it comes round again, as `RepeatRule.storage`. Only on a task
+    /// of its own: a subtask comes round with the task it is under.
+    var repeatRule: String?
+    /// The day this one of the series is for, as `RepeatRule.stamp`. Not its
+    /// date: moving March's bill to the 5th leaves April's on the 1st.
+    var repeatDay: String?
+
+    var repeats: RepeatRule? { repeatRule.flatMap(RepeatRule.init(storage:)) }
+
+    mutating func setRepeat(_ rule: RepeatRule?, on day: Date, calendar: Calendar) {
+        repeatRule = rule?.resolved(for: day, calendar: calendar).storage
+        repeatDay = rule == nil ? nil : RepeatRule.stamp(day, calendar: calendar)
+    }
 
     var isCompleted: Bool { status == .done }
     var isSubtask: Bool { parentID != nil }

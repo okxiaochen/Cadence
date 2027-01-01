@@ -258,7 +258,7 @@ extension AppModel {
     /// did not mean can be taken back here like any other.
     func completeFromReminders(_ ids: [String]) {
         guard !ids.isEmpty else { return }
-        mutate(ids.count == 1 ? "Complete in Reminders" : "Complete \(ids.count) in Reminders", affecting: ids) { db in
+        mutate(ids.count == 1 ? "Complete in Reminders" : "Complete \(ids.count) in Reminders", affecting: ids, makingNext: true) { db in
             for id in ids { try TodoRepository.complete(db, id: id) }
         }
     }

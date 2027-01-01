@@ -11,6 +11,11 @@ struct ParsedCapture: Equatable {
     var dueAt: Date?
     /// Set when a time of day was given ("tomorrow 3pm") — becomes a time block.
     var scheduledAt: Date?
+    /// "every month on the 1st".
+    var repeats: RepeatRule?
+    /// The date came from `repeats`, and nobody typed it. Typed into a list
+    /// that is a day, the first one is that day's.
+    var dateIsImplied = false
 
     var isEmpty: Bool { title.isEmpty }
 
@@ -23,6 +28,7 @@ struct ParsedCapture: Equatable {
         if let estimateMinutes { chips.append(Format.duration(estimateMinutes)) }
         if let scheduledAt { chips.append(Format.dateTime(scheduledAt)) }
         else if let dueAt { chips.append("due \(Format.date(dueAt))") }
+        if let repeats { chips.append(repeats.phrase) }
         return chips
     }
 }
@@ -54,9 +60,26 @@ enum CaptureParser {
             if let minutes = minutes(from: match) { result.estimateMinutes = minutes }
         }
 
+        // Before the dates: the Monday in "every Monday" is not next Monday's.
+        if let (rule, rest) = RepeatRule.find(in: text, now: now, calendar: calendar) {
+            result.repeats = rule
+            text = rest
+        }
+
         // Date and time phrases.
-        let dateResult = DatePhraseParser.parse(text, now: now, calendar: calendar)
+        var dateResult = DatePhraseParser.parse(text, now: now, calendar: calendar)
         text = dateResult.remainder
+        if let rule = result.repeats, dateResult.date == nil {
+            let today = calendar.startOfDay(for: now)
+            var first = rule.first(onOrAfter: today, calendar: calendar)
+            if first == today, let time = dateResult.timeOfDay,
+               time.minutesFromMidnight <= calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now),
+               let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) {
+                first = rule.first(onOrAfter: tomorrow, calendar: calendar)
+            }
+            dateResult.date = first
+            result.dateIsImplied = true
+        }
         if let time = dateResult.timeOfDay {
             let day = dateResult.date ?? calendar.startOfDay(for: now)
             var components = calendar.dateComponents([.year, .month, .day], from: day)
@@ -158,7 +181,7 @@ enum DatePhraseParser {
         var remainder: String
     }
 
-    private static let weekdays: [String: Int] = [
+    static let weekdays: [String: Int] = [
         "sunday": 1, "sun": 1, "monday": 2, "mon": 2, "tuesday": 3, "tue": 3, "tues": 3,
         "wednesday": 4, "wed": 4, "thursday": 5, "thu": 5, "thur": 5, "thurs": 5,
         "friday": 6, "fri": 6, "saturday": 7, "sat": 7

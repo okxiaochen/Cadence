@@ -520,6 +520,7 @@ const paths = {
   todo: '<circle cx="8" cy="8" r="5.6"/>',
   doing: '<circle cx="8" cy="8" r="5.6"/><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor" stroke="none"/>',
   cancelled: '<circle cx="8" cy="8" r="5.6"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4"/>',
+  repeat: '<path d="M3 7.6V6.8a2.6 2.6 0 0 1 2.6-2.6H13M10.8 2l2.2 2.2-2.2 2.2M13 8.4v.8a2.6 2.6 0 0 1-2.6 2.6H3M5.2 14 3 11.8l2.2-2.2"/>',
   pause: '<circle cx="8" cy="8" r="6"/><path d="M6.6 6v4M9.4 6v4"/>',
 };
 

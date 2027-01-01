@@ -76,6 +76,10 @@
       `<button class="prop${task.priority ? ' set' : ''}" data-action="prop-priority">`
         + `${C.icon('flag', 14)}<span>${task.priority ? priorities[task.priority] : 'Priority'}</span></button>`,
     ];
+    if (!task.parentID) {
+      props.splice(2, 0, `<button class="prop${task.repeat ? ' set' : ''}" data-action="prop-repeat" title="Finishing it files the next one">`
+        + `${C.icon('repeat', 14)}<span>${esc(task.repeat || 'Repeat')}</span></button>`);
+    }
     for (const tag of task.tags) {
       props.push(`<button class="prop tagged" data-action="prop-tags" style="--c:${esc(tag.color)}"><span>#${esc(tag.name)}</span></button>`);
     }
@@ -362,6 +366,110 @@
     });
   }
   C.actions['prop-defer'] = (node) => openDefer({ rect: node.getBoundingClientRect() });
+
+  C.actions['prop-repeat'] = (node) => {
+    const task = C.state.detail;
+    const { choices, isUsual, often, until } = task.repeating;
+    const at = { rect: node.getBoundingClientRect() };
+    // How often and until when are chosen apart, and each keeps the other.
+    const save = (rule, last) => {
+      const d = last && new Date(last);
+      return C.call('setRepeat', { id: task.id, rule: rule + (d ? ` until ${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}` : '') });
+    };
+    const set = (rule) => save(rule, until);
+    C.openMenu(at, choices.map((choice) => ({ label: choice.label, checked: choice.on, action: () => set(choice.label) })).concat([
+      { label: isUsual ? 'Custom…' : `Custom: ${often}`, checked: !isUsual, action: () => openRepeat(at, task, set) },
+      task.repeat ? { separator: true } : null,
+      task.repeat ? {
+        label: until ? `Until ${new Date(until).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}` : 'Until…', checked: !!until,
+        action: () => C.openDatePicker(at, {
+          title: 'Repeat Until',
+          day: until || null,
+          allowTime: false,
+          clearLabel: 'No End',
+          onChange: ({ day }) => save(often, day),
+        }),
+      } : null,
+      task.repeat ? { label: 'Don’t Repeat', action: () => C.call('setRepeat', { id: task.id }) } : null,
+    ]));
+  };
+
+  // Every so many days, weeks on these days, months on this one, or years.
+  // What is pressed is put into the words that could have been typed instead,
+  // so that there is one reader of them.
+  function openRepeat(at, task, set) {
+    const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const now = Object.assign({}, task.repeating, { weekdays: new Set(task.repeating.weekdays) });
+    const first = C.firstWeekday();
+    C.openPopover(at, (node, close) => {
+      node.classList.add('repeat-form');
+      const plural = () => (now.every === 1 ? '' : 's');
+      function draw() {
+        let on = '';
+        if (now.unit === 'week') {
+          on = '<div class="weekday-row">' + [0, 1, 2, 3, 4, 5, 6].map((offset) => {
+            const day = (first + offset) % 7;
+            const date = new Date(2023, 0, 1 + day); // 2023-01-01 was a Sunday
+            const chosen = now.weekdays.has(day + 1);
+            return `<button type="button" class="${chosen ? 'on' : ''}" data-weekday="${day + 1}" aria-pressed="${chosen}" `
+              + `title="${esc(date.toLocaleDateString(undefined, { weekday: 'long' }))}">`
+              + `${esc(date.toLocaleDateString(undefined, { weekday: 'narrow' }))}</button>`;
+          }).join('') + '</div>';
+        } else if (now.unit === 'month') {
+          on = '<div class="month-days">' + Array.from({ length: 30 }, (_, index) => index + 1).map((day) => (
+            `<button type="button" class="${now.day === day ? 'on' : ''}" data-monthday="${day}">${day}</button>`)).join('')
+            + `<button type="button" class="last${now.day === 31 ? ' on' : ''}" data-monthday="31">Last day</button></div>`
+            + (now.day === 29 || now.day === 30 ? '<div class="hint">In a shorter month, its last day.</div>' : '');
+        } else if (now.unit === 'year') {
+          const date = new Date(2024, now.month - 1, now.day);
+          on = `<div class="hint">On ${esc(date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' }))}.</div>`;
+        }
+        node.innerHTML = `<div class="form-title">Repeat</div>`
+          + `<div class="every-row"><span>Every</span>`
+          + `<input type="number" name="every" min="1" max="999" inputmode="numeric" value="${now.every}" aria-label="How many">`
+          + `<select name="unit" aria-label="Of what">${['day', 'week', 'month', 'year'].map((unit) => (
+            `<option value="${unit}"${unit === now.unit ? ' selected' : ''}>${unit}${plural()}</option>`)).join('')}</select></div>`
+          + on
+          + `<div class="form-buttons"><span class="spacer"></span><button type="button" class="pill-btn on" data-do="done">Done</button></div>`;
+      }
+      function phrase() {
+        const every = now.every === 1 ? `every ${now.unit}` : `every ${now.every} ${now.unit}s`;
+        if (now.unit === 'week') return `${every} on ${[...now.weekdays].sort().map((day) => names[day - 1]).join(', ')}`;
+        if (now.unit === 'month') return `${every} on the ${now.day === 31 ? 'last day' : now.day}`;
+        if (now.unit === 'year') return `${every} on ${now.month}/${now.day}`;
+        return every;
+      }
+      node.addEventListener('input', (event) => {
+        if (event.target.name !== 'every') return;
+        now.every = C.clamp(parseInt(event.target.value, 10) || 1, 1, 999);
+        for (const option of node.querySelectorAll('option')) option.textContent = option.value + plural();
+      });
+      node.addEventListener('change', (event) => {
+        if (event.target.name === 'unit') { now.unit = event.target.value; draw(); }
+      });
+      node.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && event.target.name === 'every') { close(); set(phrase()); }
+      });
+      node.addEventListener('click', (event) => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        if (button.dataset.weekday) {
+          const day = Number(button.dataset.weekday);
+          // At least one: a week on no days is never.
+          if (!now.weekdays.delete(day)) now.weekdays.add(day);
+          else if (!now.weekdays.size) now.weekdays.add(day);
+          draw();
+        } else if (button.dataset.monthday) {
+          now.day = Number(button.dataset.monthday);
+          draw();
+        } else if (button.dataset.do === 'done') {
+          close();
+          set(phrase());
+        }
+      });
+      draw();
+    });
+  }
 
   C.actions['prop-status'] = (node) => {
     const task = C.state.detail;

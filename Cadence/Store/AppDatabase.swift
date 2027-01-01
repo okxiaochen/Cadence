@@ -412,6 +412,13 @@ final class AppDatabase {
             try SyncLog.migrate(db)
         }
 
+        // M17: how often a task repeats, and which day this one is for.
+        migrator.registerMigration("v17_repeat") { db in
+            try db.execute(sql: "ALTER TABLE task ADD COLUMN repeatRule TEXT")
+            try db.execute(sql: "ALTER TABLE task ADD COLUMN repeatDay TEXT")
+            try SyncLog.migrateRepeat(db)
+        }
+
         return migrator
     }
 }

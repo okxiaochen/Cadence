@@ -49,7 +49,8 @@ each iPad or phone from Settings › Devices on the Mac.
 
 - `scripts/public-test.py https://<name>.fly.dev` asks it for everything a
   stranger might, and says if any of it was answered.
-- Updating is the `fly deploy` line again.
+- Updating is the `fly deploy` line again. Update the server before the Macs:
+  an older one drops what it has no place for, such as how often a task repeats.
 - With a domain of your own, set `CADENCE_ADDRESS` to it in `[env]`. Devices then
   have to use that address and no other.
 

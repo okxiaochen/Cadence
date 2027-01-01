@@ -85,6 +85,7 @@ targets:
       - path: Cadence/Store/TodoRepository.swift
       - path: Cadence/Store/CatalogRepository.swift
       - path: Cadence/Store/ProgressRepository.swift
+      - path: Cadence/Store/RepeatSeries.swift
       # The database keeps the log; exchanging it with a server is the app's.
       - path: Cadence/Sync/SyncLog.swift
     dependencies:

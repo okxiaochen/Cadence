@@ -25,6 +25,7 @@ enum Render {
             ("tags", .array(detail.tags.map { .string($0.name) })),
             ("dueAt", .of(todo.dueAt)),
             ("deferAt", .of(todo.deferAt)),
+            ("repeat", todo.repeats.map { .string($0.phrase) } ?? .null),
             ("block", block.map(self.block) ?? .null),
             ("trackedMinutes", .int(detail.progress.trackedMinutes(now: now))),
             ("isRunning", .bool(detail.progress.isRunning)),
@@ -107,6 +108,7 @@ enum Render {
         if let defer_ = todo.deferAt, defer_ > now {
             trailing.append("deferred to \(dayStamp(defer_, now: now, calendar: calendar))")
         }
+        if let rule = todo.repeats { trailing.append(rule.phrase) }
         if let project = detail.project { trailing.append("@\(project.name)") }
         trailing.append(contentsOf: detail.tags.map { "#\($0.name)" })
         if todo.priority != .none { trailing.append("!\(priorityName(todo.priority))") }

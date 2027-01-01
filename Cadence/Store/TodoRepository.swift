@@ -183,6 +183,7 @@ enum TodoRepository {
     @discardableResult
     static func insert(_ db: Database, _ todo: Todo, tagIDs: [String] = []) throws -> Todo {
         var todo = todo
+        if todo.parentID != nil { todo.repeatRule = nil; todo.repeatDay = nil }
         if todo.sortOrder == 0 {
             todo.sortOrder = try nextSortOrder(db, parentID: todo.parentID)
         }
@@ -194,6 +195,7 @@ enum TodoRepository {
     static func update(_ db: Database, _ todo: Todo) throws {
         var todo = todo
         todo.updatedAt = Date()
+        if todo.parentID != nil { todo.repeatRule = nil; todo.repeatDay = nil }
         try todo.update(db)
     }
 
@@ -201,8 +203,11 @@ enum TodoRepository {
         try db.execute(sql: "DELETE FROM task WHERE id = ?", arguments: [id])
     }
 
-    static func setStatus(_ db: Database, id: String, status: TodoStatus, now: Date = Date()) throws {
+    static func setStatus(
+        _ db: Database, id: String, status: TodoStatus, now: Date = Date(), calendar: Calendar = .current
+    ) throws {
         guard var todo = try fetch(db, id: id) else { return }
+        let wasOpen = todo.status.isOpen
         todo.status = status
         todo.completedAt = status.isTerminal ? now : nil
         try update(db, todo)
@@ -213,11 +218,18 @@ enum TodoRepository {
         if status.isTerminal {
             try ProgressRepository.stopSession(db, taskID: id, at: now)
         }
+        // Cancelled as well as done: not doing it this week is not giving it
+        // up. That is said by stopping the repeat, or deleting the task.
+        if wasOpen, status.isTerminal {
+            try continueSeries(db, after: todo, now: now, calendar: calendar)
+        } else if !wasOpen, status.isOpen {
+            try takeBackSeries(db, before: todo)
+        }
     }
 
     /// Completes a task and whatever is left open underneath it.
-    static func complete(_ db: Database, id: String, now: Date = Date()) throws {
-        try setStatus(db, id: id, status: .done, now: now)
+    static func complete(_ db: Database, id: String, now: Date = Date(), calendar: Calendar = .current) throws {
+        try setStatus(db, id: id, status: .done, now: now, calendar: calendar)
         let children = try Todo.fetchAll(
             db,
             sql: "SELECT * FROM task WHERE parentID = ? AND status NOT IN ('done', 'cancelled')",

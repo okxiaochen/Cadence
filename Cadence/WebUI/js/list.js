@@ -89,6 +89,7 @@
       + `</span>`
       + (task.running ? `<button class="icon-btn running" data-action="toggle-timer" title="Stop the timer">${C.icon('stop', 14)}</button>` : '')
       + (task.priority ? `<span class="priority${task.priority === 3 ? ' high' : ''}">${priorityGlyph[task.priority]}</span>` : '')
+      + (task.repeat ? `<span class="repeats" title="${esc(task.repeat)}">${C.icon('repeat', 12)}</span>` : '')
       + time
       + `</div>`
       + `</div>`;

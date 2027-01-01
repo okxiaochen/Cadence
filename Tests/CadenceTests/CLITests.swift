@@ -700,4 +700,43 @@ final class CLITests: XCTestCase {
         XCTAssertNotNil(replies[6]["error"], "it was allowed to delete")
         XCTAssertFalse(outcome(try talk([call("task_show", ["id": id])])[0]).isError)
     }
+
+    // MARK: - Repeating
+
+    func testARepeatingTaskFilesTheNextOne() {
+        let now = "--now=2027-01-29T10:00:00"
+        let added = run("task", "add", "Check the card every month on the 1st #money", now, "--json").json()
+        let task = added["task"] as? [String: Any]
+        XCTAssertEqual(task?["title"] as? String, "Check the card")
+        XCTAssertEqual(task?["repeat"] as? String, "every month on the 1st")
+        let id = task?["id"] as? String ?? ""
+
+        let done = run("task", "done", id, now, "--json").json()
+        let next = (done["next"] as? [[String: Any]])?.first
+        XCTAssertEqual(next?["title"] as? String, "Check the card")
+        XCTAssertEqual(next?["tags"] as? [String], ["money"])
+        XCTAssertNotEqual(next?["dueAt"] as? String, task?["dueAt"] as? String)
+
+        let nextID = next?["id"] as? String ?? ""
+        let changed = run("task", "edit", nextID, "--repeat", "2 weeks on mon", now, "--json").json()["task"] as? [String: Any]
+        XCTAssertEqual(changed?["repeat"] as? String, "every 2 weeks on Monday")
+
+        XCTAssertEqual(run("task", "edit", nextID, "--repeat", "now and then", now).code, 2)
+        XCTAssertEqual(run("task", "add", "Step", "--parent", nextID, "--repeat", "daily", now).code, 2)
+
+        run("task", "edit", nextID, "--clear-repeat", "--status", "done", now)
+        let left = run("task", "list", now, "--json").json()["tasks"] as? [Any]
+        XCTAssertEqual(left?.count, 0)
+    }
+
+    func testRepeatGivenAsAnOption() {
+        let now = "--now=2027-01-29T10:00:00"
+        func due(_ arguments: String...) -> String {
+            let run = runArray(["task", "add"] + arguments + [now])
+            return run.out
+        }
+        XCTAssertTrue(due("A", "--repeat", "monthly on the 1st").contains("due Mon"), "the first it falls on")
+        XCTAssertTrue(due("B", "--repeat", "every month", "--due", "tomorrow").contains("every month on the 30th"))
+        XCTAssertTrue(due("C every day", "--repeat", "every monday").contains("due Mon, every Monday"), "the option wins")
+    }
 }

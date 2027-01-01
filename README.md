@@ -66,6 +66,7 @@ installed app. Opt in per run with `CADENCE_RESET_DB=1`.
 ## What it is
 
 - Tasks with projects, tags, notes, and subtasks
+- Repeating tasks: `every weekday`, `every 2 weeks on monday`, `every month on the 1st`
 - A week/day calendar where you drag tasks onto the grid to schedule them
 - Your real Apple Calendar shown behind your blocks as a read-only busy overlay
 - Open tasks mirrored to an Apple Reminders list, so they reach your phone and

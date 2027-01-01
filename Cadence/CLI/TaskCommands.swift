@@ -40,6 +40,11 @@ enum TaskCommands {
 
                 Giving a time of day (--at, or "2pm" in the text) schedules a \
                 time block; giving only a day (--due) sets a due date.
+
+                --repeat, or "every month on the 1st" in the text, makes it \
+                come round again: finishing it files the next one. With no day \
+                given it starts on the first the rule falls on, today included.
+                "until Dec 31" after the rule makes that the last day.
                 """,
             arguments: [
                 .positional("text", "Title, optionally with #tag @project !priority ~estimate and a date."),
@@ -51,6 +56,7 @@ enum TaskCommands {
                 .option("due", "when", "The day it is due."),
                 .option("at", "when", "Schedule a time block starting here."),
                 .option("defer", "when", "Hide it until this day."),
+                .option("repeat", "rule", "How often it comes round, e.g. \"every month on the 1st\"."),
                 .option("notes", "text", "Longer description."),
                 .option("parent", "id", "Make it a subtask of this task."),
                 .option("status", "status", "File it in this state.", choices: TodoStatus.selectable.map(\.rawValue)),
@@ -59,6 +65,7 @@ enum TaskCommands {
             examples: [
                 #"cadence task add "Write the release notes #work ~45m tomorrow 2pm""#,
                 #"cadence task add "Write the release notes" --project Cadence --estimate 45m --at "tomorrow 14:00""#,
+                #"cadence task add "Check the card statement" --repeat "every month on the 1st""#,
                 #"cadence task add "Check the signature" --parent 9f2a1c3d --json"#
             ],
             run: runAdd
@@ -90,9 +97,27 @@ enum TaskCommands {
 
         // An explicit --at beats a time read out of the text; an explicit --due
         // beats a date read out of it.
-        let scheduledAt = at?.date ?? parsed.scheduledAt
-        let dueAt = due?.startOfDay(context.calendar)
+        var scheduledAt = at?.date ?? parsed.scheduledAt
+        var dueAt = due?.startOfDay(context.calendar)
             ?? (scheduledAt == nil ? parsed.dueAt : nil)
+
+        let asked = try arguments.repeatRule("repeat", context)
+        let repeats = asked ?? parsed.repeats
+        if repeats != nil, arguments.has("parent") {
+            throw CLIError.usage("A subtask cannot repeat.", hint: "Repeat the task it is under, and it comes round too.")
+        }
+        // With a day given, that is the day. Otherwise it is the rule's first.
+        if let asked, due == nil, at == nil, parsed.dateIsImplied || (parsed.dueAt == nil && parsed.scheduledAt == nil) {
+            let today = context.calendar.startOfDay(for: context.now)
+            let first = asked.first(onOrAfter: today, calendar: context.calendar)
+            if scheduledAt != nil, let time = parsed.scheduledAt.map({ context.calendar.dateComponents([.hour, .minute], from: $0) }) {
+                scheduledAt = context.calendar.date(
+                    bySettingHour: time.hour ?? 9, minute: time.minute ?? 0, second: 0, of: first
+                )
+            } else {
+                dueAt = first
+            }
+        }
 
         let tagNames = arguments.strings("tag").isEmpty ? parsed.tagNames : arguments.strings("tag")
         let defaultEstimate = context.planning.defaultEstimateMinutes
@@ -107,7 +132,7 @@ enum TaskCommands {
                 parentID = try Resolve.task(db, parent).id
             }
 
-            let todo = Todo(
+            var todo = Todo(
                 title: title,
                 notes: arguments.string("notes") ?? "",
                 status: status,
@@ -121,6 +146,10 @@ enum TaskCommands {
                 createdAt: context.now,
                 updatedAt: context.now
             )
+            if let repeats {
+                todo.setRepeat(repeats, on: scheduledAt ?? dueAt ?? context.now, calendar: context.calendar)
+                todo.status = .todo
+            }
             let tagIDs = try tagNames.map { try CatalogRepository.findOrCreateTag(db, named: $0).id }
             _ = try TodoRepository.insert(db, todo, tagIDs: tagIDs)
 
@@ -132,6 +161,10 @@ enum TaskCommands {
                     endAt: scheduledAt.addingTimeInterval(TimeInterval(minutes * 60)),
                     createdAt: context.now
                 ))
+            }
+            // Filed already finished, it still has a next one.
+            if todo.status != status {
+                try TodoRepository.setStatus(db, id: todo.id, status: status, now: context.now, calendar: context.calendar)
             }
             guard let detail = try TodoRepository.fetchDetail(db, id: todo.id) else {
                 throw CLIError.failure("The task was written but could not be read back.", hint: nil)
@@ -298,6 +331,13 @@ enum TaskCommands {
 
                 Editing --estimate on a scheduled task resizes its time block, \
                 because the estimate and the block's length are one number.
+
+                A repeating task is one task at a time. Finishing or \
+                cancelling it files the next, with the same title, notes, \
+                project, tags, time and subtasks, on the first day the rule \
+                falls on that has not gone by. Changing its date moves this one \
+                and not those after it. --clear-repeat makes this the last, and \
+                "every monday until Dec 31" gives the last day ahead of time.
                 """,
             arguments: [
                 .positional("id", "Task id or prefix."),
@@ -309,11 +349,13 @@ enum TaskCommands {
                 .option("project", "name", "Move it to this project."),
                 .option("due", "when", "Set the due day."),
                 .option("defer", "when", "Hide it until this day."),
+                .option("repeat", "rule", "How often it comes round, e.g. \"every 2 weeks on monday\"."),
                 .option("parent", "id", "Make it a subtask of this task."),
                 .flag("clear-estimate", "Remove the estimate."),
                 .flag("clear-project", "Take it out of its project."),
                 .flag("clear-due", "Remove the due date."),
                 .flag("clear-defer", "Stop deferring it."),
+                .flag("clear-repeat", "Stop it repeating: this is the last one."),
                 .flag("clear-parent", "Promote it out of its parent."),
                 .flag("clear-notes", "Empty the notes.")
             ],
@@ -359,10 +401,9 @@ enum TaskCommands {
                 }
                 todo.parentID = resolved.id
             }
-            if let status = arguments.string("status") {
-                let resolved = try Render.status(from: status)
-                todo.status = resolved
-                todo.completedAt = resolved == .done ? (todo.completedAt ?? context.now) : nil
+            let repeats = try arguments.repeatRule("repeat", context)
+            if repeats != nil, todo.parentID != nil {
+                throw CLIError.usage("A subtask cannot repeat.", hint: "Repeat the task it is under, and it comes round too.")
             }
 
             todo.updatedAt = context.now
@@ -374,6 +415,16 @@ enum TaskCommands {
                 _ = try TodoRepository.setEstimate(db, taskID: todo.id, minutes: nil)
             } else if let minutes = try arguments.minutes("estimate") {
                 _ = try TodoRepository.setEstimate(db, taskID: todo.id, minutes: minutes)
+            }
+            if arguments.flag("clear-repeat") || repeats != nil {
+                try TodoRepository.setRepeat(
+                    db, id: todo.id, rule: repeats, keepingDate: arguments.has("due"),
+                    now: context.now, calendar: context.calendar
+                )
+            }
+            // Last, so that the next of a repeating task is made from all of it.
+            if let status = try arguments.string("status").map(Render.status(from:)), status != todo.status {
+                try TodoRepository.setStatus(db, id: todo.id, status: status, now: context.now, calendar: context.calendar)
             }
 
             guard let detail = try TodoRepository.fetchDetail(db, id: todo.id) else {
@@ -393,7 +444,9 @@ enum TaskCommands {
             summary: "Mark tasks finished.",
             discussion: """
                 Stops any timer running on them first, so the time spent is \
-                recorded rather than left open and later truncated.
+                recorded rather than left open and later truncated. Of a \
+                repeating task, the next one is filed and is in the answer as \
+                "next".
                 """,
             arguments: [
                 .positional("id", "Task ids or prefixes.", repeatable: true),
@@ -402,15 +455,20 @@ enum TaskCommands {
             examples: ["cadence task done 9f2a1c3d", "cadence task done 9f2a 7b31 --note \"shipped\""],
             run: { arguments, context in
                 let note = arguments.string("note")
+                var next: [TodoDetail] = []
                 let details = try context.write { db -> [TodoDetail] in
                     try Resolve.tasks(db, arguments.positionals).compactMap { todo in
                         _ = try ProgressRepository.stopSession(db, taskID: todo.id, at: context.now)
                         if let note { _ = try ProgressRepository.addNote(db, taskID: todo.id, text: note, at: context.now) }
-                        try TodoRepository.complete(db, id: todo.id, now: context.now)
+                        try TodoRepository.complete(db, id: todo.id, now: context.now, calendar: context.calendar)
+                        if todo.repeatRule != nil,
+                           let made = try TodoRepository.fetchDetail(db, id: TodoRepository.successorID(of: todo.id)) {
+                            next.append(made)
+                        }
                         return try TodoRepository.fetchDetail(db, id: todo.id)
                     }
                 }
-                return many(details, context, verb: "Completed")
+                return many(details, context, verb: "Completed", next: next)
             }
         )
     }
@@ -633,17 +691,25 @@ enum TaskCommands {
         )
     }
 
-    static func many(_ details: [TodoDetail], _ context: CLIContext, verb: String) -> CLIResult {
-        CLIResult(
-            json: .object([
-                ("ok", .bool(true)),
-                ("count", .int(details.count)),
-                ("tasks", .array(details.map {
-                    Render.task($0, now: context.now, calendar: context.calendar)
-                }))
-            ]),
-            text: details
-                .map { verb + "  " + Render.line($0, now: context.now, calendar: context.calendar) }
+    static func many(
+        _ details: [TodoDetail], _ context: CLIContext, verb: String, next: [TodoDetail] = []
+    ) -> CLIResult {
+        var json: [(String, JSONValue)] = [
+            ("ok", .bool(true)),
+            ("count", .int(details.count)),
+            ("tasks", .array(details.map {
+                Render.task($0, now: context.now, calendar: context.calendar)
+            }))
+        ]
+        if !next.isEmpty {
+            json.append(("next", .array(next.map {
+                Render.task($0, now: context.now, calendar: context.calendar)
+            })))
+        }
+        return CLIResult(
+            json: .object(json),
+            text: (details.map { (verb, $0) } + next.map { ("Next", $0) })
+                .map { verb, detail in verb + "  " + Render.line(detail, now: context.now, calendar: context.calendar) }
                 .joined(separator: "\n")
         )
     }

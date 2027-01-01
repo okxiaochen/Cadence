@@ -350,6 +350,7 @@ final class WebBridge {
             "running": model.isTiming(todo.id),
         ]
         if let estimate = todo.estimateMinutes { out["estimate"] = estimate }
+        if let rule = todo.repeats { out["repeat"] = rule.title }
         if let parent = todo.parentID { out["parentID"] = parent }
         if let project = detail.project {
             out["project"] = ["id": project.id, "name": project.name, "color": project.colorHex]
@@ -472,7 +473,11 @@ final class WebBridge {
         var out = task(detail, now: now)
         out["notes"] = detail.todo.notes
         if let deferAt = detail.todo.deferAt { out["deferAt"] = ms(deferAt) }
-        if let parent = detail.todo.parentID { out["parentID"] = parent }
+        if let parent = detail.todo.parentID {
+            out["parentID"] = parent
+        } else {
+            out["repeating"] = repeating(detail.todo, now: now)
+        }
         out["entries"] = model.inspectedEntries.map { entry in
             var item: [String: Any] = [
                 "id": entry.id,
@@ -496,6 +501,33 @@ final class WebBridge {
             out["calibration"] = line
             out["calibrationBasis"] = "From \(calibration.count) finished tasks with \(calibration.basis.title)"
         }
+        return out
+    }
+
+    /// What the repeat menu offers: the usual ones in words, for the day this
+    /// task is on, and the parts of its own rule to begin a change from.
+    private func repeating(_ todo: Todo, now: Date) -> [String: Any] {
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: todo.dueAt ?? now)
+        let current = todo.repeats
+        var often = current
+        often?.until = nil
+        let usual = [
+            RepeatRule(unit: .day), RepeatRule(unit: .week, weekdays: [2, 3, 4, 5, 6]), RepeatRule(unit: .week),
+            RepeatRule(unit: .week, every: 2), RepeatRule(unit: .month), RepeatRule(unit: .year)
+        ].map { $0.resolved(for: day, calendar: calendar) }
+        let start = current ?? RepeatRule(unit: .week)
+        var out: [String: Any] = [
+            "choices": usual.map { ["label": $0.title, "on": $0 == often] as [String: Any] },
+            "unit": start.unit.rawValue,
+            "every": start.every,
+            "weekdays": (start.weekdays.isEmpty ? [calendar.component(.weekday, from: day)] : start.weekdays.sorted()),
+            "day": start.day ?? calendar.component(.day, from: day),
+            "month": start.month ?? calendar.component(.month, from: day),
+        ]
+        out["isUsual"] = often.map(usual.contains) ?? true
+        if let often { out["often"] = often.title }
+        if let until = current?.until, let last = RepeatRule.day(until, calendar: calendar) { out["until"] = ms(last) }
         return out
     }
 
@@ -557,7 +589,10 @@ final class WebBridge {
             guard !parsed.isEmpty else { return NSNull() }
             // A day section files under its own day unless the text names one.
             let sectionDay = a.optionalDate("day")
-            let typed = parsed.scheduledAt ?? parsed.dueAt
+            var typed = parsed.scheduledAt ?? parsed.dueAt
+            if let rule = parsed.repeats, parsed.dateIsImplied, parsed.scheduledAt == nil, let sectionDay {
+                typed = rule.first(onOrAfter: sectionDay, calendar: .current)
+            }
             let id = model.createTodo(
                 title: parsed.title,
                 projectID: projectID(named: parsed.projectName),
@@ -565,7 +600,8 @@ final class WebBridge {
                 priority: parsed.priority,
                 estimateMinutes: parsed.estimateMinutes,
                 dueAt: sectionDay == nil ? parsed.dueAt : (typed ?? sectionDay),
-                scheduledAt: parsed.scheduledAt
+                scheduledAt: parsed.scheduledAt,
+                repeats: parsed.repeats
             )
             return ["id": id ?? ""]
         case "toggleDone":
@@ -612,6 +648,13 @@ final class WebBridge {
             guard var todo = try todo(a.string("id")) else { break }
             todo.deferAt = a.optionalDate("date")
             model.update(todo, actionName: "Change Defer Date")
+        case "setRepeat":
+            let text = a.optionalString("rule")
+            let rule = text.flatMap { RepeatRule(phrase: $0) }
+            if let text, rule == nil {
+                throw Failure(message: "“\(text)” is not something I can repeat. Try every 2 weeks on Monday.")
+            }
+            model.setRepeat(rule, for: try a.string("id"))
         case "addSubtask":
             let id = model.addSubtask(to: try a.string("id"), title: a.optionalString("title") ?? "")
             return ["id": id ?? ""]

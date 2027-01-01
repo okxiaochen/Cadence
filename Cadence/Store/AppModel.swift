@@ -353,6 +353,7 @@ final class AppModel {
         scheduledAt: Date? = nil,
         parentID: String? = nil,
         notes: String = "",
+        repeats: RepeatRule? = nil,
         context: CaptureContext? = nil
     ) -> String? {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -374,7 +375,7 @@ final class AppModel {
         let contextProject = projectID ?? inherited.projectID
         let contextTags = tagNames.isEmpty ? inherited.tagNames : tagNames
         let dueAt = dueAt ?? (scheduledAt == nil ? inherited.dueAt : nil)
-        let todo = Todo(
+        var todo = Todo(
             title: trimmed,
             notes: notes,
             status: status ?? .todo,
@@ -384,8 +385,14 @@ final class AppModel {
             parentID: parentID,
             dueAt: dueAt
         )
+        if let repeats {
+            let today = Calendar.current.startOfDay(for: Date())
+            let first = scheduledAt ?? todo.dueAt ?? repeats.first(onOrAfter: today, calendar: .current)
+            todo.dueAt = first
+            todo.setRepeat(repeats, on: first, calendar: .current)
+        }
 
-        mutate("New Task", affecting: [todo.id]) { db in
+        mutate("New Task", affecting: [todo.id]) { [todo] db in
             let tagIDs = try contextTags.map { try CatalogRepository.findOrCreateTag(db, named: $0).id }
             try TodoRepository.insert(db, todo, tagIDs: tagIDs)
             if let scheduledAt {
@@ -407,7 +414,7 @@ final class AppModel {
     }
 
     func toggleCompleted(_ id: String) {
-        mutate("Complete Task", affecting: [id]) { db in
+        mutate("Complete Task", affecting: [id], makingNext: true) { db in
             guard let todo = try TodoRepository.fetch(db, id: id) else { return }
             if todo.isCompleted {
                 try TodoRepository.setStatus(db, id: id, status: .todo)
@@ -418,7 +425,7 @@ final class AppModel {
     }
 
     func setStatus(_ status: TodoStatus, for ids: [String]) {
-        mutate(status == .done ? "Complete Task" : "Change Status", affecting: ids) { db in
+        mutate(status == .done ? "Complete Task" : "Change Status", affecting: ids, makingNext: true) { db in
             for id in ids { try TodoRepository.setStatus(db, id: id, status: status) }
         }
     }
@@ -547,6 +554,12 @@ final class AppModel {
 
     func setDueDate(_ date: Date?, for ids: [String]) {
         setWhen(date, includesTime: false, for: ids)
+    }
+
+    func setRepeat(_ rule: RepeatRule?, for id: String) {
+        mutate(rule == nil ? "Stop Repeating" : "Change Repeat", affecting: [id]) { db in
+            try TodoRepository.setRepeat(db, id: id, rule: rule)
+        }
     }
 
     /// Attach a tag by name, creating it if it is new.
@@ -783,13 +796,18 @@ final class AppModel {
     /// Runs `work` in one transaction, capturing before/after snapshots of the
     /// affected tasks so the whole thing collapses into a single undo step.
     /// Undoing re-registers the inverse, which gives redo for free.
+    ///
+    /// `makingNext` when it may finish a repeating task, which makes another
+    /// one: that is part of the same step, and goes when it is undone.
     func mutate(
         _ actionName: String,
         affecting ids: [String],
+        makingNext: Bool = false,
         _ work: @escaping (Database) throws -> Void
     ) {
         do {
             let (before, after) = try database.writer.write { db -> ([TodoSnapshot], [TodoSnapshot]) in
+                let ids = try makingNext ? ids + TodoRepository.successorIDs(db, of: ids) : ids
                 let before = try TodoSnapshot.capture(db, ids: ids)
                 try work(db)
                 // Capture the same id set afterwards, plus anything newly created

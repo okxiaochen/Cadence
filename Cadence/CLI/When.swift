@@ -137,6 +137,18 @@ extension Invocation {
         return try When.parse(raw, now: context.now, calendar: context.calendar, argument: "--\(name)")
     }
 
+    func repeatRule(_ name: String, _ context: CLIContext) throws -> RepeatRule? {
+        guard let raw = string(name) else { return nil }
+        guard let rule = RepeatRule(phrase: raw, now: context.now, calendar: context.calendar) else {
+            throw CLIError.usage(
+                "--\(name) cannot read '\(raw)'.",
+                hint: "For example \"every day\", \"every weekday\", \"every mon and thu\", \"every 2 weeks on monday\", "
+                    + "\"every month on the 1st\", \"every month on the last day\", \"every year on Feb 1\", \"every day until Dec 31\"."
+            )
+        }
+        return rule
+    }
+
     func day(_ name: String, _ context: CLIContext) throws -> Date? {
         try moment(name, context)?.startOfDay(context.calendar)
     }

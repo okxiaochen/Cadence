@@ -20,6 +20,7 @@
     } catch (_) { /* an old engine */ }
     return 0;
   }
+  C.firstWeekday = firstWeekday;
 
   // `options`: { title, day, minutes, allowTime, clearLabel, onChange({day, minutes}) }
   // `day` is the start of a day in milliseconds or null; `minutes` is minutes
