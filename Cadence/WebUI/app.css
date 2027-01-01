@@ -1565,6 +1565,8 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .phone .chip { font-size: 13px; padding: 2px 9px; }
 .phone .completion div { height: 40px; }
 /* Clear of the bar a finger swipes up from. */
+/* `#top-edge` covers the first 12px, and a phone's buttons are taller. */
+.phone.standalone #app { --header: 60px; }
 .phone.standalone .composer { padding-bottom: 26px; }
 .phone.standalone .detail-scroll, .phone.standalone .sb-scroll, .phone.standalone .cal-scroll, .phone.standalone .month-picked, .phone.standalone .cal-board.stacked { padding-bottom: 34px; }
 

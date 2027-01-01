@@ -13,6 +13,9 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- On an iPhone's Home Screen, the buttons along the top are no longer cut off at
+  their upper edge.
+
 ## 0.22.0 — 2027-01-01
 
 - **The calendar opens on a month, with your tasks written on their days.** Tick

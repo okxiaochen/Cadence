@@ -986,5 +986,11 @@ installed app: made-up tasks, a bundle id of their own, a solid background so
 no blur of the desktop gets published. Retake them after a change to how the
 window looks, on a Retina display that is awake.
 
+`ai-*.png` are the exception: one conversation, put together by hand. The first is the
+real Allow page (registered as Claude with claude.ai's own callback, so that it says
+where the answer goes), the calls in the second were really made through `cadence mcp`,
+and the third is the database afterwards. The chat is drawn and the README says so.
+Keep it that way: no picture of somebody else's app that we did not take.
+
 `LiveCLITests` run against the real `claude` CLI and spend the user's tokens —
 opt in with `TEST_RUNNER_CADENCE_LIVE_CLI=1` and only when it earns it.

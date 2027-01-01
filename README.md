@@ -35,7 +35,7 @@ Which way in depends on where your AI is:
 |---|---|---|
 | **Has a shell**: Claude Code, or any other agent that runs commands | the `cadence` command | Settings › Planning › Command line › **Install** |
 | **Is an app on your Mac** that speaks MCP | `cadence mcp`, started by that app | command `/usr/local/bin/cadence`, argument `mcp` ([more](#as-an-mcp-server)) |
-| **Is on your phone or the web**: Claude | `https://your-server/mcp` | [a server of your own](docs/server.md), then press **Allow** once |
+| **Is on your phone or the web**: Claude, Muse | `https://your-server/mcp` | [a server of your own](#set-up-a-server), then [three steps](#connect-claude-or-muse) |
 
 What makes it work well for a model, and not only for a person:
 
@@ -53,12 +53,45 @@ What makes it work well for a model, and not only for a person:
 - **Over MCP it cannot delete anything for good.** One let in to your server is listed
   in Settings › Devices, beside your iPad, and removing it there puts it out.
 
+### Connect Claude or Muse
+
+They reach Cadence over the internet, so this needs [a server](#set-up-a-server).
+
+1. **Copy the address.** On your Mac: Settings › Devices › AI, over MCP › **Copy**. It
+   ends in `/mcp`.
+2. **Add it to your AI.** Paste the address, and leave every other setting as it is.
+   - **Claude**: in a browser, [Customize › Connectors](https://claude.ai/customize/connectors) ›
+     **Add** › **Add custom connector**, then **Connect**. From then on it is in the app
+     on your phone too.
+   - **Muse**: Settings › Connectors › **Add custom connector**. If yours has no such
+     button, ask for it in a chat: *"Connect the MCP server at* `https://…/mcp`*"*.
+   - **Any other** that takes a remote MCP server and signs in with OAuth.
+3. **Press Allow.** A page on your own server says who is asking. If the browser is not
+   one of your devices yet, it asks for a code first: Settings › Devices on your Mac has one.
+
+Then say what you want done, in your own words.
+
+<p>
+<img width="32%" alt="1. The server asks: Let Claude use your tasks? Don't Allow, Allow" src="docs/images/ai-allow.png">
+<img width="32%" alt="2. Somebody tells their AI about a visit and some copy to write; it adds four tasks and finds free time for one" src="docs/images/ai-ask.png">
+<img width="32%" alt="3. The same tasks in Cadence on a phone, each on its day" src="docs/images/ai-result.png">
+</p>
+
+The tasks, the calls and the answers in the middle are from a real run on made-up tasks.
+The chat around them is drawn, as yours will look like the app you use.
+
 [More on the command](#the-cadence-command) ·
-[More on MCP from a phone](docs/server.md#letting-an-ai-in)
+[What an AI can and cannot do](docs/server.md#letting-an-ai-in)
 
 ## On all your devices, without an account
 
 <img alt="Cadence on an iPad: the list, and one task's details open beside it" src="docs/images/ipad.png">
+
+<p>
+<img width="32%" alt="Cadence on an iPhone: today's list" src="docs/images/iphone-list.png">
+<img width="32%" alt="The month on an iPhone: dots on the days that have something, and today's tasks beneath" src="docs/images/iphone-month.png">
+<img width="32%" alt="A task open on an iPhone: its notes, subtasks and time" src="docs/images/iphone-task.png">
+</p>
 
 An iPad or a phone opens the same Cadence in its browser, and on the Home Screen it
 opens like an app. There is **no password** either: you add a device once in Settings ›

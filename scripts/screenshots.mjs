@@ -56,4 +56,27 @@ await call('inspect', { id });
 await page.waitForSelector('.detail-open .detail-title');
 await page.waitForTimeout(800);
 await frame(await page.screenshot(), 'ipad.png', 18);
+await pad.close();
+
+// The phone: a list, a month with today's tasks under it, and a task.
+await call('inspect', {});
+await call('select', { ids: [] });
+const pocket = await browser.newContext({
+  viewport: { width: 393, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+});
+await pocket.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+const phone = await pocket.newPage();
+const shoot = async (name) => { await phone.waitForTimeout(800); await frame(await phone.screenshot(), name, 36); };
+await phone.goto(base);
+await phone.waitForSelector('.row[data-id]');
+await tidy(phone);
+await shoot('iphone-list.png');
+await call('setLayout', { value: 'calendar' });
+await call('calendar', { scale: 'month' });
+await phone.waitForSelector('.month.small .marks i');
+await shoot('iphone-month.png');
+await call('setLayout', { value: 'list' });
+await call('inspect', { id });
+await phone.waitForSelector('.detail-open .detail-title');
+await shoot('iphone-task.png');
 await browser.close();
