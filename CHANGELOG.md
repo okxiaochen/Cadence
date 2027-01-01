@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.22.0 — 2027-01-01
+
 - **The calendar opens on a month, with your tasks written on their days.** Tick
   one where it is, drag it to another day, or press an empty part of a day and type.
 - **A week is each day's whole list**, not a grid of hours with room for three. Press
