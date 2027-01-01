@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.21.0 — 2027-01-01
+
 - **Tasks can repeat.** Every day, every weekday, every two weeks on Monday and
   Thursday, every month on the 1st or the last day, every year, for ever or until a day
   you choose. Set it with Repeat in a task's details, or type it:
