@@ -56,17 +56,56 @@ What makes it work well for a model, and not only for a person:
 [More on the command](#the-cadence-command) ·
 [More on MCP from a phone](docs/server.md#letting-an-ai-in)
 
+## On all your devices, without an account
+
+<img alt="Cadence on an iPad: the list, and one task's details open beside it" src="docs/images/ipad.png">
+
+An iPad or a phone opens the same Cadence in its browser, and on the Home Screen it
+opens like an app. There is **no password** either: you add a device once in Settings ›
+Devices, with a link or six digits, and can remove it at any time.
+
+Your tasks stay on your Mac unless you decide otherwise. Which of these is you?
+
+| You have | Set up | And then |
+|---|---|---|
+| **One Mac**, and maybe an agent in its terminal | nothing | Everything is on the Mac. The agent uses `cadence`. |
+| **A Mac, and an iPad or phone** at home | Settings › Devices on the Mac | They open the Mac's own Cadence while it is awake. Plan the week from the sofa. |
+| **Several devices, in several places** | [a server on Fly](#set-up-a-server) | It is there with every Mac shut. Tell Claude on your phone about something and it is on your Mac. Tick tasks from a [widget](docs/server.md#a-widget-on-an-iphone-or-ipad). |
+| **A work Mac and a Linux machine** you SSH into, and nothing may go on the internet | [a server on that machine](docs/server.md#on-a-linux-machine-over-ssh) | Agents there file what they find at any hour, and your Mac has it when you connect. No new port is opened to the network. |
+| **A machine at home** that runs Docker | [the container](docs/server.md#anywhere-docker-runs) | The same, behind your own HTTPS or VPN. |
+
+With a server, **every Mac still has all of your tasks**. It works offline at full
+speed, menu bar and command line included, and catches up when it is back. If the
+same thing was changed in two places, the later change stands. Stop using the server
+and nothing has to be moved: it is all on your Mac already. A phone or an iPad has no
+copy of its own, and needs a connection.
+
+### Set up a server
+
+On Fly, from a clone of this repository, with a name of your own:
+
+```sh
+fly apps create <name>
+fly volumes create cadence_data --size 1 --region sjc --app <name>
+fly deploy . --config deploy/fly/fly.toml --app <name> --ha=false
+fly ssh console --app <name> -C "cadence device add"
+```
+
+Paste the link the last one prints into **Settings › Storage** on your Mac. Your
+tasks go up. After that, Settings › Devices is where you add each iPad and phone, and
+where the address to give Claude is.
+The smallest machine is enough. Anybody can open the address, but only what you have
+added sees anything.
+
+[docs/server.md](docs/server.md) has the rest: a Linux machine over SSH, plain Docker,
+a domain of your own, updating, and the daily backups.
+
 ## In the window
 
 **Drag a task onto the calendar to give it a time.** The block shows where it
 will land, and when, before you let go.
 
 <img alt="A task being dragged from the list onto Thursday, marked 12:00 – 12:45 PM" src="docs/images/drag.png">
-
-**The same window on an iPad**, with a task open. It is served by your Mac;
-nothing is stored anywhere else unless you set up a server.
-
-<img alt="Cadence on an iPad: the list, and one task's details open beside it" src="docs/images/ipad.png">
 
 ## Install
 
@@ -123,8 +162,7 @@ installed app. Opt in per run with `CADENCE_RESET_DB=1`.
 - Open tasks mirrored to an Apple Reminders list, so they reach your phone and
   Siri — tick one there and it completes here
 - A menu bar agenda that can be pointed at today, a project, or a tag
-- The same window in a browser — on this Mac, or on an iPad you have added in
-  Settings › Devices. A device is added once with a code; there is no password
+- The same window in a browser, on any device you have added in Settings › Devices
 - On a [server of your own](docs/server.md), the same tasks with your Mac off
 
 ## The `cadence` command
@@ -188,18 +226,11 @@ Writes land in the database directly and are **not** in the app's undo stack,
 so `cadence task rm` is the one thing here that cannot be taken back. It
 refuses without `--force` when there is anything to lose.
 
-## On a server
-
-Optional. By default your tasks are on your Mac and nothing needs setting up. If
-you want them reachable with the Mac shut, the same Cadence runs on Linux —
-`cadence serve` — and your Mac keeps a full copy that works offline.
-[docs/server.md](docs/server.md) has the steps for Fly and for a machine you
-reach by SSH.
-
 ## Documents
 
 | Doc | Contents |
 |---|---|
+| [docs/server.md](docs/server.md) | Running it on a server: Fly, SSH, devices, AI, the widget, backups |
 | [docs/SPEC.md](docs/SPEC.md) | Product + technical specification |
 
 ## Locked decisions
