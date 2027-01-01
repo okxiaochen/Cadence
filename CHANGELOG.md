@@ -15,6 +15,8 @@ it is empty, and turns it into the version's section on the way out.
 
 - On an iPhone's Home Screen, the buttons along the top are no longer cut off at
   their upper edge.
+- On an iPad's Home Screen, the sidebar's grey goes all the way up, without a
+  white band above it.
 
 ## 0.22.0 — 2027-01-01
 

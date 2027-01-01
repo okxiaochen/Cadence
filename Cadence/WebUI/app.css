@@ -1369,6 +1369,19 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   background: var(--bg);
   z-index: 90;
 }
+/* Beside the list it is the list's colour. Over the sidebar it is a white edge,
+   so there the sidebar is put back on top: well short of the middle, which is
+   the only place WebKit looks. On a phone it would be the middle. */
+.standalone:not(.phone) .sidebar::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 12px;
+  background: var(--sidebar-bg);
+  pointer-events: none;
+  z-index: 91;
+}
+.standalone:not(.phone) .sidebar-squeezed.sidebar-over .sidebar { z-index: 91; }
 #layer > * { pointer-events: auto; }
 
 .menu {
