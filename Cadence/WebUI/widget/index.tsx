@@ -42,7 +42,7 @@ function Page({ offer, first }: { offer: { address: string; code: string } | nul
             <Text>
               {connected
                 ? "Hold the Home Screen, press Edit, add a Scripting widget, then hold it, press Edit Widget and choose Cadence. "
-                  + "Its Parameter can say today or upcoming."
+                  + "Its Parameter can say today, or upcoming for the next seven days."
                 : "On this phone, open your Cadence in the browser with /widget after its address, and press Connect."}
             </Text>
           }

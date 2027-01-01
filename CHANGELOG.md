@@ -13,6 +13,16 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Upcoming is everything with a date, and Anytime is everything without.**
+  Upcoming goes a day at a time for a week and then by the month, however far
+  off. Anytime is what could be done whenever. Nothing is in both, and nothing
+  open is in neither.
+- **The menu bar's week is called Next 7 Days**, and so is the one on your phone.
+- **Lists are easier to read.** A task no longer repeats its heading — not the
+  project under that project, nor "Today" under Today — so more of them fit. A
+  task on another day says which day, not only the hour.
+- A reminder typed on your phone for today is in Today.
+
 ## 0.19.1 — 2026-12-31
 
 - **Reminders can be put right when macOS stops letting Cadence in.** Syncing

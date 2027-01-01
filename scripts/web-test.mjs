@@ -433,7 +433,7 @@ check('a window too narrow for the sidebar gives it up and keeps the layout whol
   expect(await measure(), wide, 'back at full width');
 });
 
-check('Upcoming starts with today and goes on for a week, a day at a time', async () => {
+check('Upcoming starts with today, goes a day at a time for a week, and then by the month', async () => {
   const ids = (s) => s.sections.flatMap((section) => section.items.map((item) => item.id));
   const today = await state();
   expect(today.query.selection, 'smart.today', 'the list the checks start on');
@@ -445,7 +445,57 @@ check('Upcoming starts with today and goes on for a week, a day at a time', asyn
     expect(days.length, 8, 'today and the seven days after it');
     expect(days.slice(0, 2).map((section) => section.title), ['Today', 'Tomorrow'], 'the first two');
     await page.waitForFunction(() => document.querySelectorAll('.section-head').length >= 8);
+
+    // Nothing was past the week in what it held before; now it is all there.
+    const subject = task(s, 'Clean the bike chain');
+    const far = new Date(); far.setHours(0, 0, 0, 0); far.setDate(far.getDate() + 45);
+    await call('setWhen', { ids: [subject.id], date: far.getTime(), includesTime: false });
+    try {
+      const later = await until((now) => now.sections.some((section) => !section.date && section.id !== 'past-due'
+        && section.items.some((item) => item.id === subject.id)), 'the month it went to');
+      await settle(later.version);
+      ok(await page.textContent(row(subject.id) + ' .row-time'), 'a month does not say which day');
+      ok(!later.sections.some((section) => !section.date && section.quickAdd), 'a place to add a task that would get no date');
+    } finally {
+      await undo();
+    }
   } finally {
+    await call('setSelection', { key: 'smart.today' });
+    await until((now) => now.query.selection === 'smart.today', 'back on Today');
+  }
+});
+
+check('Anytime is what has no day, and no row repeats its heading', async () => {
+  const text = (id, part) => page.evaluate(([q, p]) => { const n = document.querySelector(q + ' ' + p); return n ? n.textContent : ''; }, [row(id), part]);
+  const grouped = (key) => until((s) => s.query.selection === key, key);
+  let was = null;
+  try {
+    // Under Today, a task for today has nothing to say but its hour.
+    let s = await state();
+    expect(await text(task(s, 'Book the dentist').id, '.row-time'), '', 'the day, on Today');
+    ok(/10/.test(await text(task(s, 'Draft the release notes').id, '.row-time')), 'the hour went with it');
+
+    await call('setSelection', { key: 'smart.upcoming' });
+    s = await grouped('smart.upcoming'); await settle(s.version);
+    expect(await text(task(s, 'Clean the bike chain').id, '.row-time'), '', 'the day, under that day');
+    ok(await text(task(s, 'Renew the domain').id, '.row-time'), 'how late it is, which Past Due does not say');
+
+    await call('setSelection', { key: 'smart.anytime' });
+    s = await grouped('smart.anytime');
+    was = s.query.grouping;
+    expect(allTasks(s).filter((item) => item.due || item.block).map((item) => item.title), [], 'dated work in Anytime');
+    ok(task(s, 'Sort the photo library'), 'undated work is there');
+    await call('setGrouping', { value: 'project' });
+    s = await until((now) => now.query.grouping === 'project' && now.sections.length > 1, 'by project'); await settle(s.version);
+    expect(s.sections[0].id, 'no-project', 'what comes first');
+    const heads = await page.evaluate(() => Array.from(document.querySelectorAll('.section-head span:first-of-type')).map((node) => node.textContent));
+    ok(heads.includes('Home') && !heads.includes('No Project'), `the headings: ${heads}`);
+    const photo = task(s, 'Sort the photo library').id;
+    expect(await text(photo, '.row-meta'), '', 'the project, under that project');
+    const high = (id) => page.evaluate((q) => document.querySelector(q).getBoundingClientRect().height, row(id));
+    ok(await high(photo) < await high(task(s, 'Sketch the detail panel').id), 'a row with nothing more to say is one line');
+  } finally {
+    if (was !== null) { await call('setGrouping', { value: was }); await until((s) => s.query.grouping === was, 'grouped as it was'); }
     await call('setSelection', { key: 'smart.today' });
     await until((now) => now.query.selection === 'smart.today', 'back on Today');
   }
@@ -791,6 +841,9 @@ check('time that was recorded shows on the grid, opens its task, and can be dele
     expect(await session.evaluate((node) => getComputedStyle(node).borderTopStyle), 'dashed', 'its edge');
     await session.click();
     await until((s) => s.detail && s.detail.id === subject.id, 'the task opening on one click');
+    // From a Friday on, today's column is under the open task.
+    await closeDetail();
+    await page.waitForTimeout(350);
     await session.click({ button: 'right' });
     await menuItem('Delete Entry').click();
     await until((s) => !s.calendar.entries.some((item) => item.kind === 'session' && item.taskID === subject.id), 'the session going');

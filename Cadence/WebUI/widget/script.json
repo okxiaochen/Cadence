@@ -3,5 +3,5 @@
   "icon": "checklist",
   "color": "rgba(10, 132, 255, 1)",
   "version": "1.0.0",
-  "description": "Today and Upcoming from Cadence, on the Home Screen and the Lock Screen."
+  "description": "Today and the next seven days from Cadence, on the Home Screen and the Lock Screen."
 }

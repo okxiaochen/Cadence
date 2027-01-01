@@ -197,17 +197,50 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(stalled, [forgotten.title])
     }
 
-    func testAnytimeIsTheCatchAllForEverythingOpen() throws {
+    func testAnytimeIsWhatHasNoDay() throws {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: now)!
+        try insert("Dated", dueAt: tomorrow)
         try insert("Plain")
         try insert("Deferred", deferAt: tomorrow)
         try insert("In progress", status: .doing)
         try insert("Finished", status: .done, completedAt: now)
 
-        // Anytime replaced Inbox, so deferred work has nowhere else to live
-        // and must show up here.
+        // Anytime replaced Inbox, so deferred work with no date has nowhere
+        // else to live and must show up here.
         let titles = try fetch(TodoQuery(selection: .smart(.anytime))).map(\.todo.title).sorted()
         XCTAssertEqual(titles, ["Deferred", "In progress", "Plain"])
+    }
+
+    /// Somebody looking for a task has two places to look, and it is in one.
+    func testEverythingOpenIsInUpcomingOrAnytime() throws {
+        let day = { self.calendar.date(byAdding: .day, value: $0, to: self.now)! }
+        for (index, due) in [nil, -40, 0, 3, 90, 800].enumerated() {
+            for status in [TodoStatus.inbox, .todo] {
+                try insert("\(index) \(status)", status: status, dueAt: due.map(day))
+                try insert("\(index) \(status) put off", status: status, dueAt: due.map(day), deferAt: day(5))
+            }
+        }
+        let upcoming = try fetch(TodoQuery(selection: .smart(.upcoming))).map(\.todo.title)
+        let anytime = try fetch(TodoQuery(selection: .smart(.anytime))).map(\.todo.title)
+        XCTAssertEqual([upcoming.count, anytime.count], [20, 4])
+        XCTAssertTrue(Set(upcoming).isDisjoint(with: anytime))
+    }
+
+    /// A step has no date of its own, and is not loose work for that.
+    func testAStepOfSomethingDatedIsNotInAnytime() throws {
+        let dated = try insert("Ship v2", dueAt: now)
+        try insert("Write docs", parentID: dated.id)
+        let loose = try insert("Tidy up")
+        try insert("Desk", parentID: loose.id)
+
+        let rows = try fetch(TodoQuery(selection: .smart(.anytime)))
+        XCTAssertEqual(rows.map(\.todo.title), ["Tidy up"])
+        XCTAssertEqual(rows[0].children.map(\.todo.title), ["Desk"])
+    }
+
+    func testAReminderTypedForTodayIsInToday() throws {
+        try insert("From the phone", status: .inbox, dueAt: now)
+        XCTAssertEqual(try fetch(TodoQuery(selection: .smart(.today))).count, 1)
     }
 
     func testMigrationFoldsLegacyInboxRowsIntoTodo() throws {
@@ -301,8 +334,9 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(titles, ["Available"])
     }
 
-    /// Everything in Today and the seven days after it, the last one included.
-    func testUpcomingIsTodayAndTheWeekAfterIt() throws {
+    /// Everything in Today and everything after it, or the seven days after it
+    /// where that is what was asked for, the last one included.
+    func testUpcomingIsTodayAndEveryDayAfterIt() throws {
         for (title, days) in [("Late", -3), ("Today", 0), ("In a week", 7), ("In eight days", 8)] {
             try insert(title, dueAt: calendar.date(byAdding: .day, value: days, to: now)!)
         }
@@ -311,9 +345,12 @@ final class StoreTests: XCTestCase {
 
         var query = TodoQuery(selection: .smart(.upcoming))
         let upcoming = try fetch(query).map(\.todo.title)
-        XCTAssertEqual(Set(upcoming), ["Late", "Today", "In a week", "In progress"])
+        XCTAssertEqual(Set(upcoming), ["Late", "Today", "In a week", "In eight days", "In progress"])
         let today = try fetch(TodoQuery(selection: .smart(.today))).map(\.todo.title)
         XCTAssertTrue(Set(upcoming).isSuperset(of: today), "Today is the start of Upcoming")
+
+        query.days = TodoQuery.glanceDays
+        XCTAssertEqual(Set(try fetch(query).map(\.todo.title)), ["Late", "Today", "In a week", "In progress"])
 
         query.showsOverdue = false
         XCTAssertEqual(
@@ -348,10 +385,30 @@ final class StoreTests: XCTestCase {
     }
 
     /// Nowhere to add a task that would then not be in the list.
-    func testUpcomingOffersOnlyTheDaysItHolds() {
+    func testUpcomingOffersOnlyDaysToAddTo() {
         let sections = daySections([])
-        XCTAssertEqual(sections.count, TodoQuery.upcomingDays + 1)
+        XCTAssertEqual(sections.count, TodoQuery.glanceDays + 1)
         XCTAssertTrue(sections.allSatisfy { $0.date != nil && $0.acceptsQuickAdd })
+
+        let further = daySections([15, 12, 40].map { days in
+            TodoDetail(todo: Todo(title: "\(days)", dueAt: calendar.date(byAdding: .day, value: days, to: now)!))
+        }).dropFirst(sections.count)
+        XCTAssertEqual(further.map { $0.items.map(\.todo.title) }, [["12", "15"], ["40"]], "soonest first")
+        XCTAssertTrue(further.allSatisfy { !$0.acceptsQuickAdd })
+    }
+
+    func testWorkFiledNowhereComesFirst() {
+        let project = Project(name: "Aardvark")
+        let rows = [
+            TodoDetail(todo: Todo(title: "Filed", projectID: project.id), project: project),
+            TodoDetail(todo: Todo(title: "Loose")),
+        ]
+        var query = TodoQuery(selection: .smart(.anytime))
+        query.grouping = .project
+        XCTAssertEqual(
+            TodoGrouper.sections(rows: rows, query: query, now: now, calendar: calendar).map(\.title),
+            ["No Project", "Aardvark"]
+        )
     }
 
     func testLogbookShowsRecentlyCompletedOnly() throws {
@@ -514,7 +571,8 @@ final class StoreTests: XCTestCase {
         try insert("Soon", dueAt: calendar.date(byAdding: .day, value: 1, to: now)!)
         try insert("Later", dueAt: calendar.date(byAdding: .day, value: 5, to: now)!)
 
-        let rows = try fetch(TodoQuery(selection: .smart(.anytime)))
+        let rows = try fetch(TodoQuery(selection: .smart(.upcoming)))
+            + fetch(TodoQuery(selection: .smart(.anytime)))
         let sorted = TodoGrouper.sort(rows, by: .dueDate).map(\.todo.title)
         XCTAssertEqual(sorted, ["Soon", "Later", "No date"])
     }
@@ -559,9 +617,9 @@ final class StoreTests: XCTestCase {
         try insert("Next month", dueAt: calendar.date(byAdding: .day, value: 40, to: now)!)
         try insert("No date")
 
-        var query = TodoQuery(selection: .smart(.anytime))
+        var query = TodoQuery(selection: .smart(.upcoming))
         query.grouping = .day
-        let rows = try fetch(query)
+        let rows = try fetch(query) + fetch(TodoQuery(selection: .smart(.anytime)))
         let sections = TodoGrouper.sections(rows: rows, query: query, now: now, calendar: calendar)
 
         XCTAssertEqual(sections.first?.title, "Past Due")

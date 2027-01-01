@@ -39,11 +39,13 @@ enum TodoGrouper {
                     )
                 }
                 .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            // First, and the page gives it no heading: for somebody who files
+            // little it is most of the list, and sat under everything else.
             if !unassigned.isEmpty {
-                sections.append(TodoSection(
+                sections.insert(TodoSection(
                     id: "no-project", title: "No Project", symbolName: "tray",
                     colorHex: nil, items: unassigned
-                ))
+                ), at: 0)
             }
             return sections
 
@@ -89,22 +91,27 @@ enum TodoGrouper {
                     buckets.insert(.day(day))
                 }
             }
-            // Not in Upcoming, which ends with the last of those days: a task
-            // added under "Rest of August" would not be in the list it was
-            // typed into.
-            if query.selection != .smart(.upcoming) { buckets.insert(.laterThisMonth) }
+            // In Upcoming only when there is something in it, and never as a
+            // place to add: a task typed there would get no date, and so would
+            // not be in the list it was typed into.
+            let isUpcoming = query.selection == .smart(.upcoming)
+            if !isUpcoming { buckets.insert(.laterThisMonth) }
 
             return buckets
-                .map { bucket in
-                    TodoSection(
+                .map { bucket -> TodoSection in
+                    var items = grouped[bucket] ?? []
+                    // A month is read for what comes first in it. By hand, a
+                    // day is as fine as the order goes.
+                    if bucket.spansDays, query.sort == .manual { items = byDate(items) }
+                    return TodoSection(
                         id: bucket.id,
                         title: bucket.title(now: now, calendar: calendar),
                         symbolName: bucket.symbolName,
                         colorHex: nil,
-                        items: grouped[bucket] ?? [],
+                        items: items,
                         sortKey: bucket.sortKey,
                         date: bucket.date,
-                        acceptsQuickAdd: bucket.acceptsQuickAdd
+                        acceptsQuickAdd: bucket.acceptsQuickAdd && !(isUpcoming && bucket.date == nil)
                     )
                 }
                 // A skeleton day stays; an empty Past Due or month bucket does not.
@@ -124,6 +131,13 @@ enum TodoGrouper {
                     symbolName: bucket.symbolName, colorHex: nil, items: items
                 )
             }
+        }
+    }
+
+    private static func byDate(_ rows: [TodoDetail]) -> [TodoDetail] {
+        rows.sorted {
+            let (lhs, rhs) = ($0.scheduleDate ?? .distantFuture, $1.scheduleDate ?? .distantFuture)
+            return lhs != rhs ? lhs < rhs : $0.todo.sortOrder < $1.todo.sortOrder
         }
     }
 
@@ -204,7 +218,7 @@ enum DayBucket: Hashable {
     case none
 
     /// Days further out than this collapse into month buckets.
-    static let namedDayHorizon = TodoQuery.upcomingDays
+    static let namedDayHorizon = TodoQuery.glanceDays
 
     init(for date: Date?, now: Date, calendar: Calendar) {
         guard let date else { self = .none; return }
@@ -288,6 +302,14 @@ enum DayBucket: Hashable {
         switch self {
         case .day, .laterThisMonth: true
         case .pastDue, .month, .none: false
+        }
+    }
+
+    /// Whether what is in here is on more than one day to come.
+    var spansDays: Bool {
+        switch self {
+        case .laterThisMonth, .month: true
+        case .pastDue, .day, .none: false
         }
     }
 

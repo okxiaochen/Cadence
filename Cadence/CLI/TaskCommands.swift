@@ -156,9 +156,9 @@ enum TaskCommands {
 
                 Today holds what is due today, what is scheduled today, what is \
                 being timed, and — unless --no-overdue — work carried over from \
-                earlier days. Upcoming is all of that and the next seven days, \
-                so it is the one to read when planning. Anytime is everything \
-                open, however far off and dated or not.
+                earlier days. Upcoming is all of that and everything else with \
+                a date, however far off. Anytime is what has no date. Between \
+                them those two hold everything open.
                 """,
             arguments: [
                 .option("list", "name", "A smart list.",

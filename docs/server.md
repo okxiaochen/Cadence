@@ -131,11 +131,11 @@ there that only speaks MCP can start `cadence mcp`.
 
 ## A widget on an iPhone or iPad
 
-A server on the internet can put Today or Upcoming on a Home Screen or a Lock
-Screen. On the phone, open `https://<address>/widget` and follow the page: get
+A server on the internet can put Today or the next seven days on a Home Screen or
+a Lock Screen. On the phone, open `https://<address>/widget` and follow the page: get
 Scripting from the App Store, add the Cadence script to it, connect it, and add
-a Scripting widget that uses it. Type `today` or `upcoming` as the widget's
-Parameter to choose the list.
+a Scripting widget that uses it. Type `today`, or `upcoming` for the week,
+as the widget's Parameter to choose the list.
 
 Pressing a circle finishes the task, and pressing it again within ten minutes
 takes that back. iOS decides when a widget is drawn again, so a change made

@@ -164,14 +164,18 @@ enum TodoRepository {
         var result: [SmartList: Int] = [:]
         for list in SmartList.allCases where list != .logbook {
             let query = TodoQuery(selection: .smart(list), showsOverdue: showsOverdue)
-            let predicate = Self.predicate(for: query, now: now, calendar: calendar)
-            result[list] = try Int.fetchOne(
-                db,
-                sql: "SELECT COUNT(*) FROM task WHERE \(predicate.sql)",
-                arguments: predicate.arguments
-            ) ?? 0
+            result[list] = try count(db, query: query, now: now, calendar: calendar)
         }
         return result
+    }
+
+    static func count(_ db: Database, query: TodoQuery, now: Date, calendar: Calendar) throws -> Int {
+        let predicate = Self.predicate(for: query, now: now, calendar: calendar)
+        return try Int.fetchOne(
+            db,
+            sql: "SELECT COUNT(*) FROM task WHERE \(predicate.sql)",
+            arguments: predicate.arguments
+        ) ?? 0
     }
 
     // MARK: - Writing
@@ -525,19 +529,28 @@ enum TodoRepository {
     static func predicate(for query: TodoQuery, now: Date, calendar: Calendar) -> Predicate {
         let startOfToday = calendar.startOfDay(for: now)
         let endOfToday = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now
-        // Today and the days after it, so the last of them is in.
-        let horizon = calendar.date(byAdding: .day, value: TodoQuery.upcomingDays + 1, to: startOfToday) ?? now
         let logbookCutoff = calendar.date(byAdding: .day, value: -TodoQuery.logbookHorizonDays, to: startOfToday) ?? now
 
         var clauses: [String] = []
         var args: [String: (any DatabaseValueConvertible)?] = [:]
 
-        let available = "status IN ('todo', 'doing') AND (deferAt IS NULL OR deferAt <= :now)"
+        // 'inbox' is where a reminder typed on a phone comes in. There is no
+        // Inbox to read it in, so it is open work like any other.
+        let open = "status IN ('inbox', 'todo', 'doing')"
+        let available = "\(open) AND (deferAt IS NULL OR deferAt <= :now)"
 
         switch query.selection {
         case .smart(.today), .smart(.upcoming):
-            // One list and how far it goes: whatever is in Today is in Upcoming.
-            let end = query.selection == .smart(.today) ? endOfToday : horizon
+            // One list and how far it goes: whatever is in Today is in Upcoming,
+            // which is every day there is unless it was asked for fewer.
+            let isToday = query.selection == .smart(.today)
+            let end = isToday ? endOfToday : query.days.map {
+                // The days after today, so the last of them is in.
+                calendar.date(byAdding: .day, value: $0 + 1, to: startOfToday) ?? now
+            } ?? .distantFuture
+            // Put off or not, Upcoming has it: what has a date is there and
+            // what has none is in Anytime, so nothing open is in neither.
+            let held = isToday ? available : open
             // Only the dated branch narrows. A task carried over from last
             // week but dragged onto today's calendar, or one with a clock
             // running on it, is today's work whatever its date says — so the
@@ -546,7 +559,7 @@ enum TodoRepository {
                 ? "dueAt IS NOT NULL AND dueAt < :end"
                 : "dueAt IS NOT NULL AND dueAt >= :startOfToday AND dueAt < :end"
             clauses.append("""
-                \(available) AND (
+                \(held) AND (
                   (\(dated))
                   OR status = 'doing'
                   OR EXISTS (
@@ -555,14 +568,21 @@ enum TodoRepository {
                   )
                 )
                 """)
-            args["now"] = now
+            if isToday { args["now"] = now }
             args["startOfToday"] = startOfToday
             args["end"] = end
 
         case .smart(.anytime):
-            // The catch-all: everything still open, deferred items included,
-            // since there is no Inbox for them to hide in any more.
-            clauses.append("status IN ('inbox', 'todo', 'doing')")
+            // No day on it: the other half of Upcoming. It held everything
+            // open once, which made it Upcoming again with the dates in no
+            // order. A step of something that has a day goes with that.
+            clauses.append("""
+                \(open) AND dueAt IS NULL AND NOT EXISTS (
+                  SELECT 1 FROM task p
+                  WHERE p.id = task.parentID AND p.dueAt IS NOT NULL
+                    AND p.status IN ('inbox', 'todo', 'doing')
+                )
+                """)
 
         case .smart(.stalled):
             // Nothing has happened on it for a fortnight, and nothing is

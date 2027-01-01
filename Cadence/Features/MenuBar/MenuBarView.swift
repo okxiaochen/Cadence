@@ -195,7 +195,7 @@ struct MenuBarView: View {
     private var scopeMenu: some View {
         Menu {
             Button("Today") { model.menuBarScope = .agenda }
-            Button(SmartList.upcoming.title) { model.menuBarScope = .list(.smart(.upcoming)) }
+            Button(TodoQuery.glanceTitle) { model.menuBarScope = .list(.smart(.upcoming)) }
 
             if !model.projects.isEmpty {
                 Divider()
@@ -316,7 +316,7 @@ struct MenuBarView: View {
 
     /// A project or tag, flat and in date order.
     ///
-    /// No day headers, unlike Today and Upcoming. Those are a schedule, where
+    /// No day headers, unlike Today and the week. Those are a schedule, where
     /// "Tomorrow" is the thing you are reading for; a project is a body of
     /// work where most tasks have no date at all, and bucketing it would be
     /// six headers over nine rows in a 320pt window.
@@ -376,7 +376,7 @@ struct MenuBarView: View {
                 .foregroundStyle(.tertiary)
             Text(model.menuBarScope == .agenda
                  ? "Nothing left today"
-                 : "Nothing in the next \(TodoQuery.upcomingDays) days")
+                 : "Nothing in the next \(TodoQuery.glanceDays) days")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }

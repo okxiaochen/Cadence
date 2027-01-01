@@ -156,10 +156,10 @@ final class WidgetAccess {
 
         let (open, count, done) = try database.writer.read { db in
             let open = try TodoRepository.fetchDetails(db, query: query, now: now, calendar: calendar)
-            let count = try TodoRepository.counts(db, now: now, calendar: calendar, showsOverdue: showsOverdue)
+            let count = try TodoRepository.count(db, query: query, now: now, calendar: calendar)
             let done = try recent.keys.compactMap { try TodoRepository.fetchDetail(db, id: $0) }
                 .filter { $0.todo.status == .done }
-            return (open, count[query.selection == .smart(.today) ? .today : .upcoming] ?? 0, done)
+            return (open, count, done)
         }
 
         let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
@@ -184,7 +184,7 @@ final class WidgetAccess {
             )
         }
         return Answer(
-            list: list.rawValue, title: list == .today ? "Today" : "Upcoming", count: count,
+            list: list.rawValue, title: list == .today ? "Today" : TodoQuery.glanceTitle, count: count,
             late: grouped[.pastDue, default: []].filter { !$0.todo.status.isTerminal }.count,
             days: days, next: next(in: ordered, now: now, calendar: calendar)
         )
@@ -224,7 +224,11 @@ final class WidgetAccess {
     }
 
     private static func query(_ list: List, showsOverdue: Bool) -> TodoQuery {
-        TodoQuery(selection: .smart(list == .today ? .today : .upcoming), showsOverdue: showsOverdue)
+        // A week, like the menu bar: it is for a glance.
+        TodoQuery(
+            selection: .smart(list == .today ? .today : .upcoming),
+            showsOverdue: showsOverdue, days: TodoQuery.glanceDays
+        )
     }
 
     // MARK: - Ticking

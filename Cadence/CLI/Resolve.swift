@@ -42,7 +42,7 @@ enum Resolve {
         case 0:
             throw CLIError.failure(
                 "No task starts with '\(prefix)'.",
-                hint: "Run `cadence task list --list anytime` to see what is there."
+                hint: "Run `cadence task list --list upcoming` or `--list anytime` to see what is there."
             )
         default:
             let listed = matches.prefix(5).map { "  \(short($0.id))  \($0.title)" }.joined(separator: "\n")

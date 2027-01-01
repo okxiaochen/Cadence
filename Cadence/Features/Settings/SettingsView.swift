@@ -910,7 +910,7 @@ private struct ServerDevices: View {
                          + "last here \(widget.lastSeen.formatted(.relative(presentation: .named)))")
                 }
             }
-            Text("Today or Upcoming on the Home Screen of an iPhone or iPad, and on its Lock Screen. It is drawn by "
+            Text("Today or the next seven days on the Home Screen of an iPhone or iPad, and on its Lock Screen. It is drawn by "
                  + "Scripting, an app from the App Store. All it can do is read those two lists and tick what is on "
                  + "them, and it goes when the device it was set up from is removed.")
                 .font(.caption)

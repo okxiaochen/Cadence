@@ -11,13 +11,16 @@
   };
   const smartIcons = { today: 'star', upcoming: 'upcoming', anytime: 'tray', stalled: 'hourglass', logbook: 'done' };
 
-  function meta(task, isChild) {
+  // A row says nothing its heading, or the list's own name, has said already:
+  // the project under a project, the tag under a tag, the day under a day.
+  function meta(task, data, isChild) {
     const parts = [];
-    const viewing = C.state.query.selection;
-    if (task.project && !isChild && viewing !== 'project.' + task.project.id) {
+    const { selection: viewing, resolvedGrouping: grouping } = C.state.query;
+    if (task.project && !isChild && grouping !== 'project' && viewing !== 'project.' + task.project.id) {
       parts.push(`<span style="--c:${esc(task.project.color)}"><i class="dot"></i>${esc(task.project.name)}</span>`);
     }
-    for (const tag of task.tags.slice(0, 3)) {
+    const tags = task.tags.filter((tag) => viewing !== 'tag.' + tag.id && !(grouping === 'tag' && data.id === tag.id));
+    for (const tag of tags.slice(0, 3)) {
       parts.push(`<span style="color:${esc(tag.color)}">#${esc(tag.name)}</span>`);
     }
     if (task.children.length) {
@@ -34,6 +37,17 @@
     return parts.join('');
   }
 
+  function when(task, data) {
+    if (!task.due) return task.block ? C.time(task.block.start) : '';
+    const day = C.startOfDay(task.dueAt);
+    const today = day === C.startOfDay(Date.now());
+    const known = data.date ? C.startOfDay(data.date) === day : today && C.state.query.selection === 'smart.today';
+    const time = task.block && task.due.tone === 'neutral' ? C.time(task.block.start) : '';
+    // An hour on its own is today's. On another day it needs to say which.
+    if (known || (today && time)) return time;
+    return task.due.text + (time ? ', ' + time : '');
+  }
+
   function row(task, section, isChild) {
     const ui = C.ui;
     const selected = ui.selection.includes(task.id);
@@ -42,14 +56,11 @@
       && C.dragTarget.section === section.id ? C.dragTarget : null;
     const color = task.project ? task.project.color : '';
 
-    let time = '';
-    if (task.block) {
-      time = `<span class="row-time">${C.time(task.block.start)}</span>`;
-    } else if (task.due) {
-      time = `<span class="row-time${task.due.tone === 'late' && !task.done ? ' late' : ''}">${esc(task.due.text)}</span>`;
-    }
+    const at = when(task, section);
+    const late = task.due && task.due.tone === 'late' && !task.done;
+    const time = at ? `<span class="row-time${late ? ' late' : ''}">${esc(at)}</span>` : '';
 
-    const details = meta(task, isChild);
+    const details = meta(task, section, isChild);
     const classes = ['row'];
     if (isChild) classes.push('child');
     if (selected) classes.push('selected');
@@ -86,7 +97,8 @@
   function section(data) {
     const dropDay = C.dragTarget && C.dragTarget.kind === 'section' && C.dragTarget.id === data.id;
     let html = `<div class="section" data-key="s:${esc(data.id)}">`;
-    if (data.title) {
+    // Work filed nowhere leads the list and needs no name for it.
+    if (data.title && data.id !== 'no-project') {
       html += `<div class="section-head${dropDay ? ' drop' : ''}" data-section-head="${esc(data.id)}"`
         + `${data.date ? ` data-day="${data.date}"` : ''}${data.color ? ` style="--c:${esc(data.color)}"` : ''}>`
         + `${!data.color && sectionIcons[data.symbol] ? C.icon(sectionIcons[data.symbol], 12) : ''}`

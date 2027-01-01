@@ -204,6 +204,7 @@ extension AppModel {
     var menuBarScopeTitle: String {
         switch menuBarScope {
         case .agenda: "Today"
+        case .list(.smart(.upcoming)): TodoQuery.glanceTitle
         case .list(.smart(let list)): list.title
         case .list(.project(let id)): projects.first { $0.id == id }?.name ?? "Project"
         case .list(.tag(let id)): tags.first { $0.id == id }.map { "#\($0.name)" } ?? "Tag"

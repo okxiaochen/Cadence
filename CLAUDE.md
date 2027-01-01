@@ -389,13 +389,19 @@ scoped header answers how much is in there and how much is late instead.
 A running timer still displaces the count whatever the scope — it is the
 thing costing you something right now.
 
-**Upcoming holds Today.** It is what is late, today, and the seven days after
-(`TodoQuery.upcomingDays`), in the window, the menu bar, the command and an AI
-alike. It began tomorrow once, and the user could not plan a week without
-reading two lists. In the menu bar those two are a schedule
-(`MenuBarScope.agendaDays`) and everything else is a flat list; Today there is
-only today, because it went on for a fortnight under that name and was not
-found.
+**Upcoming is what has a date, Anytime is what has none**, and between them they
+hold everything open (`testEverythingOpenIsInUpcomingOrAnytime`). Upcoming holds
+Today: it began tomorrow once, and the user could not plan a week without
+reading two lists. Then for two days it stopped after a week everywhere, and
+they said that was the menu bar's business and not what Upcoming means. So only
+the small places stop there — the menu bar and the phone's widget — by asking
+for `TodoQuery.days`, and they are called **Next 7 Days**, because one name with
+two numbers on it reads as a fault. In the menu bar that and Today are a
+schedule (`MenuBarScope.agendaDays`) and everything else is a flat list.
+
+**A row does not repeat its heading** (`meta` and `when`, `list.js`): not the
+project under a project, the tag under a tag, or the day under a day. It is the
+"never state a thing two ways" rule, and it is also what makes a row one line.
 
 `Preferences.showsOverdue` is one flag across every surface: the Today and
 Upcoming lists, the menu bar agenda, and the counts they carry. Each applies its own reading of

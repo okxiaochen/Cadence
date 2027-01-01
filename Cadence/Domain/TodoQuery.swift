@@ -86,7 +86,7 @@ enum SidebarSelection: Hashable {
 /// `.agenda` is today, in time order: what has run out, then what is left. It
 /// went on into tomorrow and the fortnight after while still being called Today,
 /// and nobody looking for the days ahead thought to look there. Those are
-/// Upcoming's, which is the same agenda carried on for a week. The other scopes
+/// "Next 7 Days", which is the same agenda carried on for a week. The other scopes
 /// are ordinary lists, shown flat, because a project at 320pt is something you
 /// glance down rather than navigate.
 enum MenuBarScope: Hashable {
@@ -98,7 +98,7 @@ enum MenuBarScope: Hashable {
     var agendaDays: Int? {
         switch self {
         case .agenda: 0
-        case .list(.smart(.upcoming)): TodoQuery.upcomingDays
+        case .list(.smart(.upcoming)): TodoQuery.glanceDays
         case .list: nil
         }
     }
@@ -198,12 +198,18 @@ struct TodoQuery: Hashable {
         selection == .smart(.today) || selection == .smart(.upcoming)
     }
 
-    /// How many days after today `.upcoming` holds, on top of today itself.
+    /// How many days after today `.upcoming` goes on for. Nil is all of them.
     ///
-    /// It began tomorrow and ran a fortnight, so getting ready for the week
-    /// meant reading two lists, or Anytime with everything months off in it. A
-    /// week, because that is also as far as days are given a heading each.
-    static let upcomingDays = 7
+    /// Only the small places ask for fewer, and they say so in their title:
+    /// two lists of one name with different numbers on them look like a fault.
+    var days: Int?
+
+    /// As far as the menu bar and a phone's widget look ahead, and as far as
+    /// days are given a heading each.
+    static let glanceDays = 7
+
+    /// What `.upcoming` is called where it stops after `glanceDays`.
+    static let glanceTitle = "Next \(glanceDays) Days"
 
     /// Completed items older than this drop out of the Logbook.
     static let logbookHorizonDays = 30
