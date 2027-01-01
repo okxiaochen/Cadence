@@ -1,12 +1,62 @@
 # Cadence
 
-A native macOS task manager with drag-and-drop time blocking, a menu bar
-agenda, and two-way Apple Reminders sync.
+A native macOS task manager **that your own AI can drive**, from a terminal, from
+an app on your Mac, or from your phone.
+
+There is no assistant inside it. You already have one you trust and have set up
+the way you like, so Cadence gives that one the keys: a complete command line and
+an MCP server, working on the same tasks you see in the window.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-dark.png">
   <img alt="The Cadence window: projects and tags on the left, today's tasks in the middle, a month of them on the right" src="docs/images/window-light.png">
 </picture>
+
+## Your AI, your tasks
+
+> *"Find 90 minutes for the pricing copy before next Friday, not in the evening."*
+
+What an agent does with that, and what you could type yourself:
+
+```console
+$ cadence free --minutes 90m --to "next friday" --not-before 9am --not-after 6pm --limit 3
+today  15:30–17:00
+today  16:15–17:45
+tomorrow  09:00–10:30  (starts as soon as you are free)
+
+$ cadence block add 9b6a9547 --at "tomorrow 9am" --duration 90m
+```
+
+The block is on your calendar a second or two later, in the window you have open.
+
+Which way in depends on where your AI is:
+
+| Your AI | Gets in by | To set it up |
+|---|---|---|
+| **Has a shell**: Claude Code, or any other agent that runs commands | the `cadence` command | Settings › Planning › Command line › **Install** |
+| **Is an app on your Mac** that speaks MCP | `cadence mcp`, started by that app | command `/usr/local/bin/cadence`, argument `mcp` ([more](#as-an-mcp-server)) |
+| **Is on your phone or the web**: Claude | `https://your-server/mcp` | [a server of your own](docs/server.md), then press **Allow** once |
+
+What makes it work well for a model, and not only for a person:
+
+- **It learns the tool in one call.** `cadence schema` prints every command,
+  argument, accepted value and example as JSON. The help and the MCP tools are made
+  from the same declarations, so none of them can fall behind.
+- **Nothing is a second-class copy.** An AI works on the same tasks by the same
+  rules as the window: one date, one block, and a repeating task that files its next.
+- **Free time is worked out, not guessed.** `cadence free` is arithmetic over what is
+  already scheduled, so the model chooses between real openings. On a Mac that means
+  Cadence's own blocks: macOS does not let a command read your Apple Calendar. A
+  server counts your meetings too, if you choose to share them with it.
+- **On your Mac there is nothing to open up.** No port, no token, no account. The app
+  does not even have to be running.
+- **Over MCP it cannot delete anything for good.** One let in to your server is listed
+  in Settings › Devices, beside your iPad, and removing it there puts it out.
+
+[More on the command](#the-cadence-command) ·
+[More on MCP from a phone](docs/server.md#letting-an-ai-in)
+
+## In the window
 
 **Drag a task onto the calendar to give it a time.** The block shows where it
 will land, and when, before you let go.
@@ -14,7 +64,7 @@ will land, and when, before you let go.
 <img alt="A task being dragged from the list onto Thursday, marked 12:00 – 12:45 PM" src="docs/images/drag.png">
 
 **The same window on an iPad**, with a task open. It is served by your Mac;
-nothing is stored anywhere else.
+nothing is stored anywhere else unless you set up a server.
 
 <img alt="Cadence on an iPad: the list, and one task's details open beside it" src="docs/images/ipad.png">
 
@@ -75,13 +125,7 @@ installed app. Opt in per run with `CADENCE_RESET_DB=1`.
 - A menu bar agenda that can be pointed at today, a project, or a tag
 - The same window in a browser — on this Mac, or on an iPad you have added in
   Settings › Devices. A device is added once with a code; there is no password
-
-- On a [server of your own](docs/server.md), the same tasks with your Mac off —
-  and an address for Claude on your phone to use them at
-
-Cadence has **no AI of its own**, deliberately. Anyone who wants one already
-has a CLI they trust and have tuned, and would not come and tune a second one
-built into a task manager. So it goes the other direction.
+- On a [server of your own](docs/server.md), the same tasks with your Mac off
 
 ## The `cadence` command
 
@@ -107,11 +151,7 @@ Everything the window can do to a task, this can do. Commands are
 `agenda`, `free`, `report`, `sync`, `config`. The app does not have to be
 running, and if it is, the window catches up within a couple of seconds.
 
-**For an agent rather than adapted for one.** `cadence schema` prints the
-entire command surface as JSON — every command, argument, accepted value and
-example — so a model learns the tool in one call rather than from a prompt
-somebody has to remember to update. `--help` is generated from the same
-declarations, so the two cannot drift. Every command takes `--json`, and the
+**What a script or an agent can count on.** Every command takes `--json`, and the
 JSON is the contract; the plain text is for reading. Ids print short like
 git's and any unambiguous prefix is accepted back. Exit codes are 0, 1 for a
 failure, and 2 for a malformed command line; errors go to stderr as JSON, so a
@@ -131,8 +171,18 @@ caller reading stdout never mistakes an explanation for an answer.
 }
 ```
 
-For an AI app that cannot run a command but can start an MCP server, that server
-is `cadence mcp`: the same commands, short of the ones that delete for good.
+### As an MCP server
+
+`cadence mcp` is for an AI app that cannot run a command but can start an MCP
+server: the same commands as tools, short of the settings and of the ones that
+delete for good. Where the app asks for a configuration, it is usually this:
+
+```json
+{ "mcpServers": { "cadence": { "command": "/usr/local/bin/cadence", "args": ["mcp"] } } }
+```
+
+In Claude Code it is `claude mcp add cadence -- cadence mcp`, though an agent with a
+shell is better off with the command itself.
 
 Writes land in the database directly and are **not** in the app's undo stack,
 so `cadence task rm` is the one thing here that cannot be taken back. It
@@ -154,7 +204,9 @@ reach by SSH.
 
 ## Locked decisions
 
-1. **macOS only.** No iPhone companion, no sync. Local SQLite.
-2. **Apple Calendar is read-only.** We display busy time; we never write events.
+1. **No AI inside.** Anyone who wants one has one already. Cadence is something it
+   can use.
+2. **The app is for macOS.** An iPad or a phone opens the same page in a browser.
+   Tasks are in local SQLite, and a server is a choice.
 3. **Single user (me).** No onboarding, no accounts, no App Store. Ship as a
    local `.app` built from Xcode.
