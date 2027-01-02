@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.23.0 — 2027-01-01
+
 - **Press ⌘K to find anything.** A few letters find a task by its title, its
   notes, what you logged on it, its project or its tags, including ones you
   finished long ago. The same field goes to a list, or does something: a new
