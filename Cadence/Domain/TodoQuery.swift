@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Sidebar selection
 
 enum SmartList: String, CaseIterable, Identifiable, Hashable {
-    case today, upcoming, anytime, stalled, logbook
+    case today, upcoming, anytime, stalled, review, logbook
 
     var id: String { rawValue }
 
@@ -13,6 +13,7 @@ enum SmartList: String, CaseIterable, Identifiable, Hashable {
         case .upcoming: "Upcoming"
         case .anytime: "Anytime"
         case .stalled: "Stalled"
+        case .review: "Weekly Review"
         case .logbook: "Logbook"
         }
     }
@@ -23,18 +24,20 @@ enum SmartList: String, CaseIterable, Identifiable, Hashable {
         case .upcoming: "calendar"
         case .anytime: "tray.full.fill"
         case .stalled: "hourglass"
+        case .review: "checklist"
         case .logbook: "checkmark.circle.fill"
         }
     }
 
     /// Each list gets its own, so the sidebar is read by colour before it is
-    /// read by word. Five greys in a column is a legend, not a sidebar.
+    /// read by word. Six greys in a column is a legend, not a sidebar.
     var colorHex: String {
         switch self {
         case .today: "#FF9F0A"
         case .upcoming: "#0A84FF"
         case .anytime: "#5E5CE6"
         case .stalled: "#FF453A"
+        case .review: "#30B0C7"
         case .logbook: "#30D158"
         }
     }

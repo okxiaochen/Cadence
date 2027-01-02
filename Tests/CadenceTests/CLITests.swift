@@ -295,6 +295,21 @@ final class CLITests: XCTestCase {
 
     // MARK: - Short ids
 
+    func testListingByTagHasWhatTheTagIsOn() throws {
+        _ = run("task", "add", "Write it", "--tag", "deep")
+        _ = run("task", "add", "Something else")
+        let listed = run("task", "list", "--tag", "deep").out
+        XCTAssertTrue(listed.contains("Write it"), listed)
+        XCTAssertFalse(listed.contains("Something else"), listed)
+    }
+
+    func testSomethingAddedAsDoneIsInTheLogbookAndTheWeek() throws {
+        _ = run("task", "add", "Already did it", "--status", "done")
+        for list in ["logbook", "review"] {
+            XCTAssertTrue(run("task", "list", "--list", list).out.contains("Already did it"), list)
+        }
+    }
+
     func testAnyUnambiguousPrefixWorksAndAnAmbiguousOneSaysSo() throws {
         let created = run("task", "add", "Only one", "--json")
         let short = id(of: created)

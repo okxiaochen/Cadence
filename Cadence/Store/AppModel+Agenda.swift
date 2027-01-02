@@ -53,6 +53,10 @@ extension AppModel {
         let today = Calendar.current.startOfDay(for: Date())
         guard today != agendaAnchorDay else { return }
         restartAgendaObservation()
+        // "Today" is in what the lists and their counts ask the database for,
+        // and nothing in the database changes at midnight.
+        restartListObservation()
+        startCatalogObservation()
     }
 
     /// What the popover shows while it is pointed at a schedule.

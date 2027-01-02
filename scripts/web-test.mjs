@@ -58,6 +58,7 @@ let D = [2, 3, 4];
 let SCALE = 'week';
 // "23@16:00" for 4 pm on the day `offset` days from today.
 const at = (offset, time) => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getDate()}@${time}`; };
+const nextDay = (ms) => { const d = new Date(ms); d.setDate(d.getDate() + 1); return d.getTime(); };
 const clock = (ms) => { const d = new Date(ms); return `${d.getDate()}@${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 // What the tasks are, leaving out what is merely selected or on show: a
@@ -1218,6 +1219,65 @@ check('⇧⌘S opens the task with the caret on a new subtask, and from a subtas
   }
 });
 
+check('the weekly review says what was done, and each thing that wants deciding can be decided there', async () => {
+  const before = await state();
+  const late = task(before, 'Renew the domain');
+  const week = async (test, what) => { const now = await until((s) => s.review && test(s), what); await settle(now.version); return now; };
+  const titles = (s, id) => (s.sections.find((section) => section.id === id) || { items: [] }).items.map((item) => item.title);
+  const press = (id, to) => page.click(`${row(id)} [data-action="decide"][data-to="${to}"]`);
+  const undone = async (what) => { await call('undo'); await week((s) => titles(s, 'review-past-due').length === 1 && titles(s, 'review-stalled').length === 1, what); };
+  const on = (s, day) => s.sections.find((section) => section.date === day).items.map((item) => item.title);
+  try {
+    await page.click('.sb-item[data-list="smart.review"]');
+    let s = await week(() => true, 'the review');
+    expect([titles(s, 'review-past-due'), titles(s, 'review-stalled')], [['Renew the domain'], ['Sort the photo library']], 'what wants deciding');
+    expect([titles(s, 'review-done'), s.sections[0].items[0].parent], [['List and calendar'], 'Ship the web interface'], 'what was done, and what it was a step of');
+    expect(s.sections.filter((section) => section.date).length, 8, 'the days ahead');
+    expect(s.sections[2].items[0].quiet, '5 weeks', 'how long it has been quiet');
+    const quiet = s.sections[2].items[0];
+    expect(await page.locator('[data-action="sort-menu"]').count(), 0, 'a way to rearrange it');
+
+    await press(late.id, 'today');
+    s = await week((now) => on(now, now.today).includes('Renew the domain'), 'moved to today');
+    expect(titles(s, 'review-past-due'), [], 'still late');
+    await undone('late again');
+
+    await press(late.id, 'monday');
+    s = await week((now) => !titles(now, 'review-past-due').length, 'moved to Monday');
+    const landed = s.sections.find((section) => section.date && section.items.some((item) => item.id === late.id));
+    expect(new Date(landed.date).getDay(), 1, 'the day it went to');
+    ok(landed.date > s.today, 'Monday to come');
+    await undone('late again');
+
+    await press(late.id, 'day');
+    await page.waitForSelector('.date-picker');
+    await page.fill('.date-picker .phrase', 'tomorrow');
+    await page.keyboard.press('Enter');
+    await week((now) => on(now, nextDay(now.today)).includes('Renew the domain'), 'the day picked');
+    expect(await page.locator('.date-picker').count(), 0, 'the picker, once a day was picked');
+    await undone('late again');
+
+    await press(quiet.id, 'keep');
+    await week((now) => !titles(now, 'review-stalled').length, 'kept');
+    await undone('quiet again');
+    await press(quiet.id, 'cancel');
+    await week((now) => !titles(now, 'review-stalled').length, 'cancelled');
+    await undone('quiet again');
+
+    // On a phone the answers are under the title, and none is off the edge.
+    await page.setViewportSize({ width: 390, height: 720 });
+    await page.waitForTimeout(400);
+    const edge = await page.evaluate(() => Array.from(document.querySelectorAll('.decide .text-btn')).map((node) => node.getBoundingClientRect()).filter((r) => r.left < 0 || r.right > innerWidth).length);
+    expect(edge, 0, 'answers off the edge of a phone');
+  } finally {
+    await page.setViewportSize({ ...WINDOW });
+    await call('setSelection', { key: 'smart.today' });
+    await call('select', { ids: [] });
+    await until((now) => now.query.selection === 'smart.today' && !now.review, 'back on Today');
+    await page.waitForTimeout(400);
+  }
+});
+
 check('what has been half typed is still there after looking away from it', async () => {
   const subject = task(await state(), 'Book the dentist');
   await openDetail(subject.id);
@@ -1241,12 +1301,15 @@ check('⌘K finds a task from a few letters, goes to a list, and does what it is
   const subject = task(s, 'Book the dentist');
   const field = '.palette input';
   const hot = () => page.evaluate(() => { const node = document.querySelector('.pal-item.hot .name'); return node && node.textContent; });
+  // What is on screen is the answer to fewer letters until the last one is in.
+  const meant = (name) => page.waitForFunction((n) => { const node = document.querySelector('.pal-item.hot .name'); return node && node.textContent === n; }, name, { timeout: 3000 })
+    .catch(async () => { throw new Error(`what is meant: got ${await hot()}, wanted ${name}`); });
   const names = (title) => page.evaluate((t) => Array.from(document.querySelectorAll(`.pal-results [aria-label="${t}"] .name`)).map((node) => node.textContent), title);
   const shut = async (what) => ok(await page.locator('.palette').count() === 0, what);
   try {
     await page.keyboard.press('Meta+k');
     await page.waitForSelector(field);
-    expect(await names('Go to'), ['Today', 'Upcoming', 'Anytime', 'Stalled', 'Logbook'], 'what is offered before anything is typed');
+    expect(await names('Go to'), ['Today', 'Upcoming', 'Anytime', 'Stalled', 'Weekly Review', 'Logbook'], 'what is offered before anything is typed');
 
     // Typed and entered without a pause: the return waits for its own answer.
     await page.keyboard.type('dent');
@@ -1278,7 +1341,7 @@ check('⌘K finds a task from a few letters, goes to a list, and does what it is
     await page.keyboard.press('ArrowUp');
     ok(await hot() !== 'Today', 'up from the first did not go round to the last');
     await page.keyboard.type('anyt');
-    expect(await hot(), 'Anytime', 'what is meant after typing');
+    await meant('Anytime');
     await page.keyboard.press('Enter');
     await until((now) => now.query.selection === 'smart.anytime', 'the list gone to');
 
@@ -1286,7 +1349,7 @@ check('⌘K finds a task from a few letters, goes to a list, and does what it is
     await page.keyboard.press('Meta+k');
     await page.waitForSelector(field);
     await page.keyboard.type('only list');
-    expect(await hot(), 'Show Only the List', 'the command');
+    await meant('Show Only the List');
     await page.keyboard.press('Enter');
     await until((now) => now.ui.layout === 'list', 'the layout asked for');
 

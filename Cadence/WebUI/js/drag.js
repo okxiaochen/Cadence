@@ -286,7 +286,9 @@
         const list = under.closest('.sb-item[data-list]');
         const row = under.closest('.row[data-id]');
         const sectionHead = under.closest('[data-section-head][data-day]');
-        if (list) {
+        if (list && list.dataset.list === 'smart.review') {
+          target = null;
+        } else if (list) {
           target = { kind: 'list', key: list.dataset.list };
         } else if (row && C.state.query.sort === 'manual' && !dragging.ids.includes(row.dataset.id)
           // Beside a subtask is under that subtask's parent — which is how

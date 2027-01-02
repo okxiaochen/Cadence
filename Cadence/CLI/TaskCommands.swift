@@ -146,9 +146,12 @@ enum TaskCommands {
                 createdAt: context.now,
                 updatedAt: context.now
             )
+            // Without a time it is done and was never finished: in no list.
+            if status.isTerminal { todo.completedAt = context.now }
             if let repeats {
                 todo.setRepeat(repeats, on: scheduledAt ?? dueAt ?? context.now, calendar: context.calendar)
                 todo.status = .todo
+                todo.completedAt = nil
             }
             let tagIDs = try tagNames.map { try CatalogRepository.findOrCreateTag(db, named: $0).id }
             _ = try TodoRepository.insert(db, todo, tagIDs: tagIDs)
@@ -239,7 +242,7 @@ enum TaskCommands {
             if let name = arguments.string("project") {
                 query.selection = .project(try Resolve.project(db, name).id)
             } else if let name = arguments.string("tag") {
-                query.selection = .tag(try Resolve.tag(db, name).name)
+                query.selection = .tag(try Resolve.tag(db, name).id)
             } else if let name = arguments.string("list").flatMap(SmartList.init(rawValue:)) {
                 query.selection = .smart(name)
             }

@@ -31,7 +31,7 @@ add "Call the bank" --project Home --estimate 15m --at "tomorrow 11:00"
 add "Write the migration test" --project Cadence --tag bug --estimate 1h30 --at "tomorrow 14:00"
 add "Clean the bike chain" --project Home --tag outdoors --due tomorrow
 add "Sketch the detail panel" --project Cadence --tag design --estimate 1h
-add "Sort the photo library" --project Home
+add "Sort the photo library" --project Home --now "$(date -v-40d +%Y-%m-%d 2>/dev/null || date -d '40 days ago' +%Y-%m-%d)"
 add "Notes on Dune part two" --project Reading --tag writing
 add "Try the new coffee place" --tag people
 parent=$(run task add "Ship the web interface" --project Cadence --priority high --due today --json \

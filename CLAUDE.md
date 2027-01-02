@@ -417,6 +417,20 @@ for `TodoQuery.days`, and they are called **Next 7 Days**, because one name with
 two numbers on it reads as a fault. In the menu bar that and Today are a
 schedule (`MenuBarScope.agendaDays`) and everything else is a flat list.
 
+**The Weekly Review is a list like the others** (`WeekReview`), so its rows drag,
+tick and open as any row does, and `cadence task list --list review` and an AI get
+it for nothing. What makes it a review is two headings whose rows carry their
+answers (`DECIDE`, `list.js`). Three decisions in it:
+
+- The week is the last seven days. A calendar week is empty on the Monday morning
+  somebody sits down to this.
+- Its count is only there from Friday to Sunday (`WeekReview.isTime`), and there
+  is no notification. It is what needs deciding, and not how much was done.
+- "Keep" only touches `updatedAt`. That is enough for Stalled to leave it alone
+  for another fortnight, and there is no second kind of snooze to explain.
+
+It cannot say how often something has been put off: nothing records that.
+
 **A row does not repeat its heading** (`meta` and `when`, `list.js`): not the
 project under a project, the tag under a tag, or the day under a day. It is the
 "never state a thing two ways" rule, and it is also what makes a row one line.

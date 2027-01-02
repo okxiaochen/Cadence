@@ -235,7 +235,15 @@ final class WebBridge {
                     "id": section.id,
                     "title": section.title,
                     "quickAdd": section.acceptsQuickAdd,
-                    "items": section.items.map { task($0, now: now) },
+                    "items": section.items.map { detail in
+                        var row = task(detail, now: now)
+                        if section.id == WeekReview.SectionID.stalled {
+                            row["quiet"] = Self.quiet(since: WeekReview.quietSince(detail), now: now)
+                        } else if section.id == WeekReview.SectionID.done, let finished = detail.todo.completedAt {
+                            row["finished"] = ms(finished)
+                        }
+                        return row
+                    },
                 ]
                 if let color = section.colorHex { item["color"] = color }
                 if let symbol = section.symbolName { item["symbol"] = symbol }
@@ -248,7 +256,43 @@ final class WebBridge {
         ]
         if let id = model.selectedBlockID { out["selectedBlock"] = id }
         if let detail = model.inspectedDetail { out["detail"] = detailState(detail, now: now) }
+        if model.query.selection == .smart(.review) { out["review"] = review(now: now) }
         return out
+    }
+
+    /// The week in numbers: what was finished and how long was recorded, for
+    /// each project and altogether. Time on something that is not finished is
+    /// time all the same, so a project can be here with nothing done.
+    private func review(now: Date) -> [String: Any] {
+        let start = WeekReview.start(now: now, calendar: .current)
+        let report = model.timeReport(in: DateInterval(start: start, end: max(start, now)))
+        let done = model.sections.first { $0.id == WeekReview.SectionID.done }?.items ?? []
+        var order: [String] = []
+        var found: [String: (project: Project?, done: Int, minutes: Int)] = [:]
+        func add(_ project: Project?, done: Int, minutes: Int) {
+            let key = project?.id ?? ""
+            if found[key] == nil { order.append(key) }
+            found[key, default: (project, 0, 0)].done += done
+            found[key]?.minutes += minutes
+        }
+        for item in done { add(item.project, done: 1, minutes: 0) }
+        for entry in report.byProject() where entry.minutes > 0 { add(entry.project, done: 0, minutes: entry.minutes) }
+        return [
+            "minutes": report.totalMinutes,
+            // Nowhere goes last, as it does in the list under it.
+            "projects": (order.filter { !$0.isEmpty } + order.filter(\.isEmpty)).compactMap { key in
+                found[key].map { item -> [String: Any] in
+                    var out: [String: Any] = ["name": item.project?.name ?? "No project", "done": item.done, "minutes": item.minutes]
+                    if let project = item.project { out["color"] = project.colorHex }
+                    return out
+                }
+            },
+        ]
+    }
+
+    private static func quiet(since: Date, now: Date) -> String {
+        let days = Int(now.timeIntervalSince(since) / 86_400)
+        return days < 60 ? "\(days / 7) weeks" : "\(days / 30) months"
     }
 
     /// The colour the user picked in System Settings, which every native
@@ -365,6 +409,7 @@ final class WebBridge {
         if let estimate = todo.estimateMinutes { out["estimate"] = estimate }
         if let rule = todo.repeats { out["repeat"] = rule.title }
         if let parent = todo.parentID { out["parentID"] = parent }
+        if let parent = detail.parentTitle { out["parent"] = parent }
         if let project = detail.project {
             out["project"] = ["id": project.id, "name": project.name, "color": project.colorHex]
         }
@@ -636,6 +681,8 @@ final class WebBridge {
         case "setStatus":
             guard let status = TodoStatus(rawValue: try a.string("status")) else { throw badValue() }
             model.setStatus(status, for: try a.strings("ids"))
+        case "keep":
+            model.keep(ids: try a.strings("ids"))
         case "delete":
             model.delete(ids: try a.strings("ids"))
         case "rename":

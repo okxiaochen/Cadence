@@ -245,6 +245,8 @@ struct TodoDetail: Identifiable, Hashable {
     var progress = ProgressSummary()
     /// Only populated by `fetchDetail` — the timeline the inspector renders.
     var progressEntries: [ProgressEntry] = []
+    /// Set on a subtask that is shown on its own, away from what it is part of.
+    var parentTitle: String?
 
     var id: String { todo.id }
 

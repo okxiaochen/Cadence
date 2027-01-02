@@ -506,6 +506,7 @@ const paths = {
   upcoming: '<rect x="2" y="3" width="12" height="10.5" rx="2.2"/><path d="M2 6.5h12"/><path d="M5.2 9.6h.01M8 9.6h.01M10.8 9.6h.01" stroke-width="1.8"/>',
   tray: '<path d="M2.2 9.2 4 3.6h8l1.8 5.6v2.6a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1z"/><path d="M2.4 9.2h3.2a2.4 2.4 0 0 0 4.8 0h3.2"/>',
   hourglass: '<path d="M4.2 2.2h7.6M4.2 13.8h7.6M5 2.2c0 3 3 3.6 3 5.8s-3 2.8-3 5.8M11 2.2c0 3-3 3.6-3 5.8s3 2.8 3 5.8"/>',
+  review: '<rect x="2" y="3" width="12" height="10.5" rx="2.2"/><path d="M2 6.5h12"/><path d="M5.7 10 7.3 11.5l3.1-3"/>',
   done: '<circle cx="8" cy="8" r="6"/><path d="M5.4 8.2 7.2 10l3.4-3.8"/>',
   play: '<path d="M5.4 3.6v8.8L12.4 8z" fill="currentColor" stroke-linejoin="round"/>',
   stop: '<rect x="4.4" y="4.4" width="7.2" height="7.2" rx="1.4" fill="currentColor"/>',

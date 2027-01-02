@@ -43,11 +43,13 @@
     if (!C.phone()) {
       all.push({ label: C.sidebarDocked() ? 'Hide Sidebar' : 'Show Sidebar', icon: 'sidebar', hint: '⌃⌘S', run: act('toggle-sidebar') });
     }
-    all.push(
-      {
+    if (!C.state.review) {
+      all.push({
         label: query.showsCompleted ? 'Hide Completed Tasks' : 'Show Completed Tasks', icon: 'done', words: 'done finished',
         run: () => C.call('setShowsCompleted', { value: !query.showsCompleted }),
-      },
+      });
+    }
+    all.push(
       { label: 'Undo', hint: '⌘Z', run: () => C.call('undo') },
       { label: 'Redo', hint: '⇧⌘Z', run: () => C.call('redo') },
     );

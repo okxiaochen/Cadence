@@ -11,6 +11,10 @@ enum TodoGrouper {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [TodoSection] {
+        // Its sections are the whole of what it is, so it has no other grouping.
+        if query.selection == .smart(.review) {
+            return WeekReview.sections(rows: rows, now: now, calendar: calendar)
+        }
         let sorted = sort(rows, by: query.sort)
 
         switch query.resolvedGrouping {

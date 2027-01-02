@@ -287,7 +287,7 @@ final class AppModel {
         }
     }
 
-    private func restartListObservation() {
+    func restartListObservation() {
         let query = self.query
         let observation = ValueObservation.tracking { db in
             try TodoRepository.fetchDetails(db, query: query)
@@ -308,7 +308,7 @@ final class AppModel {
         )
     }
 
-    private func startCatalogObservation() {
+    func startCatalogObservation() {
         let showsOverdue = query.showsOverdue
         let observation = ValueObservation.tracking { db in
             Catalog(
@@ -437,6 +437,14 @@ final class AppModel {
         }
     }
 
+    /// Looked at and left as it is: for a task that has gone quiet, which is
+    /// then not asked about again until it has been quiet for as long again.
+    func keep(ids: [String]) {
+        mutate("Keep Task", affecting: ids) { db in
+            for todo in try TodoRepository.fetch(db, ids: ids) { try TodoRepository.update(db, todo) }
+        }
+    }
+
     func delete(ids: [String]) {
         guard !ids.isEmpty else { return }
         mutate(ids.count == 1 ? "Delete Task" : "Delete Tasks", affecting: ids) { db in
@@ -492,6 +500,9 @@ final class AppModel {
             // Stalled is an observation, not a place: dropping onto it can only
             // mean "take the date off", the same as Anytime.
             setDueDate(nil, for: ids)
+        case .smart(.review):
+            // Somewhere to look from, and not a place: the page offers no drop.
+            break
         case .smart(.logbook):
             setStatus(.done, for: ids)
         case .project(let id):
@@ -746,7 +757,7 @@ final class AppModel {
         switch selection {
         case .smart(.today):
             return calendar.startOfDay(for: now)
-        case .smart(.upcoming):
+        case .smart(.upcoming), .smart(.review):
             return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
         case .smart(.anytime), .smart(.stalled), .smart(.logbook), .project, .tag:
             return nil

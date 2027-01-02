@@ -2,7 +2,7 @@
 
 (function () {
   const esc = C.esc;
-  const smartIcons = C.smartIcons = { today: 'star', upcoming: 'upcoming', anytime: 'tray', stalled: 'hourglass', logbook: 'done' };
+  const smartIcons = C.smartIcons = { today: 'star', upcoming: 'upcoming', anytime: 'tray', stalled: 'hourglass', review: 'review', logbook: 'done' };
 
   function item({ key, glyph, color, name, count, on, drop, extra = '' }) {
     return `<div class="sb-item${on ? ' on' : ''}${drop ? ' drop' : ''}" data-key="${esc(key)}" `

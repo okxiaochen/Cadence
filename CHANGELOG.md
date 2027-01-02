@@ -13,6 +13,18 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **A weekly review.** One list to go down in a few minutes: what you finished in
+  the last seven days and the time you recorded, by project; what is past due and
+  what has stalled, each with its answers on the row (today, Monday, another day,
+  no date, cancel); and the week ahead, with how much each day has been given. It
+  is in the sidebar, which says how much there is to decide from Friday to Sunday
+  and is quiet the rest of the week. An AI you have let in can read it too.
+- A task you have edited no longer counts as stalled because the last note on it
+  is old.
+- A window left open overnight moves on to the new day by itself.
+- `cadence task list --tag` lists what has the tag, where it found nothing, and a
+  task added as already done is in the Logbook.
+
 ## 0.23.0 — 2027-01-01
 
 - **Press ⌘K to find anything.** A few letters find a task by its title, its

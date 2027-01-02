@@ -9,12 +9,13 @@
     'exclamationmark.triangle': 'alert', star: 'star', sunrise: 'sunrise',
     calendar: 'calendar', 'calendar.badge.clock': 'upcoming', tray: 'tray',
   };
-  const smartIcons = { today: 'star', upcoming: 'upcoming', anytime: 'tray', stalled: 'hourglass', logbook: 'done' };
 
   // A row says nothing its heading, or the list's own name, has said already:
   // the project under a project, the tag under a tag, the day under a day.
   function meta(task, data, isChild) {
     const parts = [];
+    // Shown away from what it is a part of.
+    if (task.parent && !isChild) parts.push(`<span class="of">in ${esc(task.parent)}</span>`);
     const { selection: viewing, resolvedGrouping: grouping } = C.state.query;
     if (task.project && !isChild && grouping !== 'project' && viewing !== 'project.' + task.project.id) {
       parts.push(`<span style="--c:${esc(task.project.color)}"><i class="dot"></i>${esc(task.project.name)}</span>`);
@@ -38,6 +39,8 @@
   }
 
   function when(task, data) {
+    if (task.quiet) return task.quiet;
+    if (task.finished) return C.startOfDay(task.finished) === C.state.today ? 'Today' : C.weekday(task.finished);
     if (!task.due) return task.block ? C.time(task.block.start) : '';
     const day = C.startOfDay(task.dueAt);
     const today = day === C.startOfDay(Date.now());
@@ -63,6 +66,7 @@
     const details = meta(task, section, isChild);
     const classes = ['row'];
     if (isChild) classes.push('child');
+    if (DECIDE.has(section.id)) classes.push('undecided');
     if (selected) classes.push('selected');
     if (task.done) classes.push('done');
     if (lifted) classes.push('lifted');
@@ -77,7 +81,7 @@
       + `<div class="row-body">`
       + `<div class="row-title">${esc(task.title) || '<span style="color:var(--text-3)">New task</span>'}</div>`
       + (details ? `<div class="row-meta">${details}</div>` : '')
-      + (task.notesPreview ? `<div class="row-notes">${esc(task.notesPreview)}</div>` : '')
+      + (task.notesPreview && !DECIDE.has(section.id) ? `<div class="row-notes">${esc(task.notesPreview)}</div>` : '')
       + `</div>`
       + `<div class="row-trail">`
       // The buttons that only show under the pointer lie over the end of the
@@ -92,10 +96,87 @@
       + (task.repeat ? `<span class="repeats" title="${esc(task.repeat)}">${C.icon('repeat', 12)}</span>` : '')
       + time
       + `</div>`
+      + (DECIDE.has(section.id) ? decisions(task, section) : '')
       + `</div>`;
   }
 
+  // ---- The weekly review ------------------------------------------------------
+
+  // How much a day to come has been given, which is what says it is too full.
+  function planned(data) {
+    if (!C.state.review || !data.date) return '';
+    const minutes = data.items.reduce((sum, task) => sum + (task.estimate || 0), 0);
+    return minutes ? `<span class="count">${C.duration(minutes)} planned</span>` : '';
+  }
+
+  // What is under these wants an answer, and the answers are on the row: going
+  // through ten of them by way of a menu is why nobody does it.
+  const DECIDE = new Set(['review-past-due', 'review-stalled']);
+
+  // The Monday to come. On a Monday that is a week away, today being a button
+  // of its own.
+  const monday = () => C.addDays(C.state.today, ((8 - new Date(C.state.today).getDay()) % 7) || 7);
+
+  function decisions(task, data) {
+    const choice = (to, label, title) => `<button class="text-btn" data-action="decide" data-to="${to}" title="${title}">${label}</button>`;
+    return `<div class="decide">`
+      + choice('today', 'Today', 'Do it today')
+      + choice('monday', 'Monday', `Do it on ${esc(C.dayLabel(monday()))}`)
+      + choice('day', 'Pick…', 'Any other day')
+      + (data.id === 'review-stalled'
+        ? choice('keep', 'Keep', 'Leave it as it is, and ask again in two weeks')
+        : choice('none', 'No Date', 'Take the day off it'))
+      // Finishing or cancelling one that repeats is how the next one comes.
+      + (task.repeat ? choice('cancel', 'Skip', 'Skip this one. The next is filed') : choice('cancel', 'Cancel', 'Decide not to do it. It is kept, and can be found'))
+      + `</div>`;
+  }
+
+  C.actions.decide = (node) => {
+    const id = rowID(node);
+    const ids = [id];
+    const move = (day) => C.call('moveToDay', { ids, day });
+    switch (node.dataset.to) {
+      case 'today': return move(C.state.today);
+      case 'monday': return move(monday());
+      case 'none': return C.call('setWhen', { ids });
+      case 'keep': return C.call('keep', { ids });
+      case 'cancel': return C.call('setStatus', { ids, status: 'cancelled' });
+      default:
+        return C.openDatePicker({ rect: node.getBoundingClientRect() }, {
+          day: null, allowTime: false, onChange: ({ day }) => { if (day != null) { C.closeMenu(); move(day); } },
+        });
+    }
+  };
+
+  C.actions['review-show'] = () => { C.ui.reviewOpen = !C.ui.reviewOpen; C.render(); };
+
+  // More than these and what was done is a wall between somebody and what is
+  // to be decided, so the numbers stand for it until it is asked for.
+  const DONE_SHOWN = 6;
+
+  function finished(data) {
+    const { minutes, projects } = C.state.review;
+    const count = data.items.length;
+    const folds = count > DONE_SHOWN;
+    const open = !folds || C.ui.reviewOpen;
+    const amount = (item) => [item.done || '', item.minutes ? C.duration(item.minutes) : ''].filter(Boolean).join(' · ');
+    return `<div class="section" data-key="s:review-done">`
+      + `<div class="section-head"><span>${esc(data.title)}</span><span class="count">${count}</span>`
+      + (minutes ? `<span class="count">${C.duration(minutes)} recorded</span>` : '')
+      + (folds ? `<span class="spacer"></span><button class="text-btn" data-action="review-show">${open ? 'Hide' : 'Show All'}</button>` : '')
+      + `</div>`
+      // One project with its tasks under it has said so on each of them.
+      + (projects.length > 1 || !open ? `<div class="tally">${projects.map((item) => (
+        `<span>${item.color ? `<i class="dot" style="--c:${esc(item.color)}"></i>` : ''}${esc(item.name)}<em>${amount(item)}</em></span>`)).join('')}</div>` : '')
+      + (!count ? `<div class="hint review-none">Nothing ticked off this week.</div>` : '')
+      + (open ? data.items.map((task) => row(task, data, false)).join('') : '')
+      + `</div>`
+      + (C.state.sections.some((other) => DECIDE.has(other.id)) ? ''
+        : `<div class="section" data-key="s:review-clear"><div class="hint review-none">Nothing is late, and nothing has been left lying.</div></div>`);
+  }
+
   function section(data) {
+    if (data.id === 'review-done') return finished(data);
     const dropDay = C.dragTarget && C.dragTarget.kind === 'section' && C.dragTarget.id === data.id;
     let html = `<div class="section" data-key="s:${esc(data.id)}">`;
     // Work filed nowhere leads the list and needs no name for it.
@@ -103,10 +184,11 @@
       html += `<div class="section-head${dropDay ? ' drop' : ''}" data-section-head="${esc(data.id)}"`
         + `${data.date ? ` data-day="${data.date}"` : ''}${data.color ? ` style="--c:${esc(data.color)}"` : ''}>`
         + `${!data.color && sectionIcons[data.symbol] ? C.icon(sectionIcons[data.symbol], 12) : ''}`
-        + `<span>${esc(data.title)}</span>${data.items.length ? `<span class="count">${data.items.length}</span>` : ''}</div>`;
+        + `<span>${esc(data.title)}</span>${data.items.length ? `<span class="count">${data.items.length}</span>` : ''}${planned(data)}</div>`;
     }
     for (const task of data.items) {
       html += row(task, data, false);
+      if (DECIDE.has(data.id)) continue;
       for (const child of task.children) html += row(child, data, true);
     }
     if (data.quickAdd) {
@@ -132,7 +214,8 @@
   C.renderList = function (isFirst, isLast) {
     const { query, sections } = C.state;
     const ui = C.ui;
-    const empty = query.isEmpty;
+    const review = C.state.review;
+    const empty = query.isEmpty && !review;
     const chips = query.chips.concat(ui.composerChips || []);
     const completion = ui.completion;
 
@@ -141,9 +224,10 @@
       + `<header class="pane-head" data-chrome>`
       + (!C.sidebarDocked() ? `<button class="icon-btn" data-action="toggle-sidebar" title="Show sidebar (⌃⌘S)">${C.icon('sidebar')}</button>` : '')
       + `<button class="list-title" data-action="list-menu" style="--c:${esc(query.tint)}">${esc(query.title)}${C.icon('chevronDown', 13)}</button>`
-      + `<span class="list-state">${esc(stateLabel(query))}</span>`
+      + `<span class="list-state">${review ? '' : esc(stateLabel(query))}</span>`
       + `<span class="spacer"></span>`
-      + `<button class="icon-btn" data-action="sort-menu" title="Group, sort, and show completed">${C.icon('sort')}</button>`
+      // The review is its own arrangement, and has no other.
+      + (review ? '' : `<button class="icon-btn" data-action="sort-menu" title="Group, sort, and show completed">${C.icon('sort')}</button>`)
       + (isLast ? C.layoutSwitch() : '')
       + `</header>`
       + `<div class="list-scroll" data-key="scroll" role="listbox" aria-multiselectable="true" aria-label="${esc(query.title)}">`
@@ -251,7 +335,7 @@
     const { sidebar, query } = C.state;
     const pick = (key) => () => C.call('setSelection', { key });
     const items = sidebar.smart.map((list) => ({
-      label: list.title, icon: smartIcons[list.id] || 'list', checked: list.key === query.selection || undefined, action: pick(list.key),
+      label: list.title, icon: C.smartIcons[list.id] || 'list', checked: list.key === query.selection || undefined, action: pick(list.key),
     }));
     if (sidebar.projects.length) {
       items.push({ separator: true }, { heading: 'Projects' });

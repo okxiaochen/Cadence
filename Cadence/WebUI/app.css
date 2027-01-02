@@ -450,6 +450,21 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   white-space: nowrap;
 }
 
+.row-meta .of { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- The weekly review ---------------------------------------------------- */
+
+/* Under the title and the time both, or five answers do not fit on a line. */
+.row.undecided { flex-wrap: wrap; row-gap: 2px; }
+.decide { flex: 1 0 100%; display: flex; flex-wrap: wrap; padding-left: 20px; }
+.decide .text-btn { height: 22px; padding: 0 7px; font-size: 12px; }
+.section-head .text-btn { align-self: center; height: 20px; margin: -4px -4px -4px 0; font-size: 12px; }
+.tally { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 1px 10px 7px; font-size: 12px; color: var(--text-2); }
+.tally span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.tally .dot { width: 6px; height: 6px; }
+.tally em { font-style: normal; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.review-none { padding: 2px 10px 6px; }
+
 .row-trail {
   display: flex;
   align-items: center;
@@ -1662,6 +1677,10 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .phone .popover label > span { width: 46px; font-size: 14px; }
 .phone .popover input[type="text"], .phone .popover input[type="date"], .phone .popover input[type="time"] { height: 34px; }
 .phone .form-buttons .pill-btn { height: 36px; }
+.phone .decide { padding-left: 26px; }
+.phone .decide .text-btn { height: 34px; padding: 0 8px; font-size: 14px; }
+.phone .tally, .phone .section-head .text-btn { font-size: 14px; }
+.phone .section-head .text-btn { height: 30px; }
 /* The keyboard is over the lower half of it. */
 .phone .pal-results { max-height: 46vh; max-height: 46dvh; }
 .phone .pal-item { min-height: 44px; font-size: 15.5px; }

@@ -143,6 +143,10 @@ will land, and when, before you let go.
 **⌘K finds anything.** A few letters of a task, its notes or what you logged on it,
 finished ones included; or the name of a list, or of something to do.
 
+**A weekly review that takes a few minutes.** What got done and where the time went,
+what slipped or went quiet, with the answers on the row, and how full the days ahead
+are.
+
 ## Install
 
 Download `Cadence-macOS.zip` from [Releases](../../releases), unzip, and drag

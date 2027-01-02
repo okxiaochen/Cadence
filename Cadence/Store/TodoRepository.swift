@@ -163,10 +163,31 @@ enum TodoRepository {
     ) throws -> [SmartList: Int] {
         var result: [SmartList: Int] = [:]
         for list in SmartList.allCases where list != .logbook {
+            if list == .review {
+                result[list] = try undecided(db, now: now, calendar: calendar)
+                continue
+            }
             let query = TodoQuery(selection: .smart(list), showsOverdue: showsOverdue)
             result[list] = try count(db, query: query, now: now, calendar: calendar)
         }
         return result
+    }
+
+    /// How much of the weekly review wants something decided, on the days it is
+    /// the time for one. A late step of something late is the one decision.
+    private static func undecided(_ db: Database, now: Date, calendar: Calendar) throws -> Int {
+        guard WeekReview.isTime(now: now, calendar: calendar) else { return 0 }
+        return try Int.fetchOne(db, sql: """
+            SELECT COUNT(*) FROM task
+            WHERE (\(pastDue) AND NOT EXISTS (
+                SELECT 1 FROM task p WHERE p.id = task.parentID AND p.status IN ('inbox', 'todo', 'doing')
+                  AND (p.deferAt IS NULL OR p.deferAt <= :now) AND p.dueAt < :startOfToday
+              ))
+              OR (\(quiet) AND parentID IS NULL)
+            """, arguments: [
+                "now": now, "startOfToday": calendar.startOfDay(for: now),
+                "quietBefore": WeekReview.quietBefore(now: now, calendar: calendar),
+            ]) ?? 0
     }
 
     static func count(_ db: Database, query: TodoQuery, now: Date, calendar: Calendar) throws -> Int {
@@ -536,6 +557,22 @@ enum TodoRepository {
         var arguments: StatementArguments
     }
 
+    // 'inbox' is where a reminder typed on a phone comes in. There is no
+    // Inbox to read it in, so it is open work like any other.
+    private static let open = "status IN ('inbox', 'todo', 'doing')"
+    private static let available = "\(open) AND (deferAt IS NULL OR deferAt <= :now)"
+    private static let pastDue = "\(available) AND dueAt < :startOfToday"
+
+    /// Nothing has happened on it for a fortnight, and nothing is scheduled
+    /// to. Dated work is left out: it has a day and will surface on its own.
+    /// Something happening is a progress entry or an edit, whichever is later.
+    private static let quiet = """
+        \(available) AND dueAt IS NULL AND MAX(
+          COALESCE((SELECT MAX(sp.startedAt) FROM progress_entry sp WHERE sp.taskID = task.id), ''),
+          task.updatedAt
+        ) < :quietBefore
+        """
+
     /// Translates a sidebar selection + search + completed toggle into SQL.
     /// Kept `internal` (not private) so tests can assert on it directly.
     static func predicate(for query: TodoQuery, now: Date, calendar: Calendar) -> Predicate {
@@ -545,11 +582,6 @@ enum TodoRepository {
 
         var clauses: [String] = []
         var args: [String: (any DatabaseValueConvertible)?] = [:]
-
-        // 'inbox' is where a reminder typed on a phone comes in. There is no
-        // Inbox to read it in, so it is open work like any other.
-        let open = "status IN ('inbox', 'todo', 'doing')"
-        let available = "\(open) AND (deferAt IS NULL OR deferAt <= :now)"
 
         switch query.selection {
         case .smart(.today), .smart(.upcoming):
@@ -597,24 +629,24 @@ enum TodoRepository {
                 """)
 
         case .smart(.stalled):
-            // Nothing has happened on it for a fortnight, and nothing is
-            // scheduled to. Dated work is left out: it has a day and will
-            // surface on its own. "Nothing happened" means no progress entry
-            // and no edit — the created date is the fallback for a task that
-            // has never been touched at all.
+            clauses.append(quiet)
+            args["now"] = now
+            args["quietBefore"] = WeekReview.quietBefore(now: now, calendar: calendar)
+
+        case .smart(.review):
+            // What each of these is headed is `WeekReview`'s to say. This is
+            // only everything that could be under one of its headings.
             clauses.append("""
-                \(available) AND dueAt IS NULL AND (
-                  COALESCE(
-                    (SELECT MAX(p.startedAt) FROM progress_entry p WHERE p.taskID = task.id),
-                    task.updatedAt,
-                    task.createdAt
-                  ) < :quietBefore
-                )
+                (status = 'done' AND completedAt >= :since)
+                OR (\(pastDue))
+                OR (\(open) AND dueAt >= :startOfToday AND dueAt < :end)
+                OR (\(quiet) AND parentID IS NULL)
                 """)
             args["now"] = now
-            args["quietBefore"] = calendar.date(
-                byAdding: .day, value: -StalledList.quietDays, to: now
-            ) ?? now
+            args["since"] = WeekReview.start(now: now, calendar: calendar)
+            args["startOfToday"] = startOfToday
+            args["end"] = WeekReview.end(now: now, calendar: calendar)
+            args["quietBefore"] = WeekReview.quietBefore(now: now, calendar: calendar)
 
         case .smart(.logbook):
             clauses.append("status IN ('done', 'cancelled') AND completedAt >= :logbookCutoff")
@@ -629,8 +661,8 @@ enum TodoRepository {
             args["tagID"] = id
         }
 
-        // The Logbook is defined by completion, so the toggle does not apply.
-        if !query.showsCompleted && !query.selection.isLogbook {
+        // The Logbook is defined by completion and the review in part, so the toggle does not apply.
+        if !query.showsCompleted && !query.selection.isLogbook && query.selection != .smart(.review) {
             clauses.append("status NOT IN ('done', 'cancelled')")
         }
 
