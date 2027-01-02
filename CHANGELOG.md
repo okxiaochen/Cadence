@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.26.0 — 2027-01-01
+
 - **A task opens in a card beside it.** It used to open in a panel that took its
   width from the calendar. Now it lies over the window, pointing at what you
   pressed, and nothing behind it moves. Press anywhere else, or Escape, to put it
