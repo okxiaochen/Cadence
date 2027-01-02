@@ -477,7 +477,10 @@ final class WebBridge {
         let allDay: [[String: Any]] = days.map { day in
             [
                 "events": model.allDayEvents(on: day).map {
-                    ["id": $0.id, "title": $0.title, "color": $0.colorHex]
+                    [
+                        "id": $0.id, "title": $0.title, "color": $0.colorHex,
+                        "start": ms($0.start), "end": ms($0.end), "calendar": $0.calendarTitle,
+                    ] as [String: Any]
                 },
                 "tasks": model.dueTasks(on: day).map {
                     [
@@ -497,6 +500,9 @@ final class WebBridge {
                     "title": event.title,
                     "start": ms(event.start),
                     "end": ms(event.interval.end),
+                    // What is drawn stops after two days; this is when it does.
+                    "ends": ms(event.end),
+                    "calendar": event.calendarTitle,
                     "day": index,
                     "color": event.colorHex,
                 ] as [String: Any]
@@ -611,6 +617,10 @@ final class WebBridge {
 
         case "search":
             return try search(try a.string("text"))
+
+        case "eventDetails":
+            guard let more = model.eventKit.details(id: try a.string("id"), start: try a.date("start")) else { return [:] as [String: Any] }
+            return ["location": more.location, "url": more.url, "notes": more.notes, "people": more.people]
 
         // Which list, and how it is arranged
         case "setSelection":

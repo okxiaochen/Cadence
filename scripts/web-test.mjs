@@ -505,6 +505,131 @@ check('Anytime is what has no day, and no row repeats its heading', async () => 
   }
 });
 
+check('a task in the calendar opens on one press, in a card that moves nothing', async () => {
+  const s = await state();
+  const subject = task(s, 'Book the dentist');
+  const widths = () => page.evaluate(() => ['.sidebar', '.pane.list', '.pane.cal'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().width)));
+  const item = `.day-item[data-id="${subject.id}"]`;
+  try {
+    await call('setLayout', { value: 'calendar' });
+    await call('calendar', { scale: 'month' });
+    await page.waitForSelector(item);
+    await page.waitForTimeout(450);
+    const before = await widths();
+    await page.click(item + ' .name');
+    await page.waitForSelector(`.detail-open .detail[data-id="${subject.id}"]`);
+    await page.waitForTimeout(250);
+    expect(await widths(), before, 'the panes with a task open');
+    const [card, at] = [await box('.detail'), await box(item)];
+    ok(card.x >= at.x + at.width || card.x + card.width <= at.x, `the card covers what it is about: ${JSON.stringify([card, at])}`);
+    ok(card.y >= 0 && card.y + card.height <= WINDOW.height, 'the card runs off the window');
+    const arrow = await box('.detail .arrow');
+    ok(Math.abs(arrow.y + arrow.height / 2 - at.y - at.height / 2) < 12, 'the arrow is not at the task');
+    if (shots) await page.screenshot({ path: `${shots}/card-task.png` });
+
+    // Something changed in it leaves it where it is.
+    await page.click('.detail [data-action="prop-priority"]');
+    await menuItem('High').click();
+    await until((now) => now.detail && now.detail.priority === 3, 'the priority');
+    const after = await box('.detail');
+    expect([after.x, after.y], [card.x, card.y], 'the card after a change made in it');
+    await undo();
+
+    // A press anywhere else puts it away.
+    await page.mouse.click(at.x + 10, WINDOW.height - 8);
+    await until((now) => !now.detail, 'a press outside closing it');
+    await page.waitForFunction(() => !document.querySelector('#app.detail-open'));
+  } finally {
+    await call('inspect', {});
+    await call('select', { ids: [] });
+    await call('calendar', { scale: SCALE });
+    await call('calendar', { today: true });
+    await call('setLayout', { value: 'split' });
+    await until((now) => now.ui.layout === 'split' && now.calendar.scale === SCALE, 'the window as it was');
+    await page.waitForTimeout(450);
+  }
+});
+
+check('an event from the system\'s calendar opens too, and says where and what', async () => {
+  // The scratch copy has no calendar to read, so what one would say is put in
+  // on the way to the page. Everything after that is the page's own.
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const hour = (h) => midnight.getTime() + h * 60 * MIN;
+  const stay = { id: 'stay', title: 'Stay at the lake', color: '#A2845E', start: hour(0), end: hour(72) - 1000, calendar: 'Life' };
+  const dinner = { id: 'dinner', title: 'Dinner <b>with</b> Jo', color: '#34C759', start: hour(17), end: hour(18), ends: hour(18), calendar: 'Daily' };
+  const asked = [];
+  await page.route('**/api/state', async (route) => {
+    const reply = await route.fetch();
+    const s = await reply.json();
+    s.calendar.days.forEach((day, index) => {
+      if (day >= stay.start && day < stay.end) s.calendar.allDay[index].events.push(stay);
+      if (day === hour(0)) s.calendar.busy.push({ ...dinner, day: index });
+    });
+    await route.fulfill({ json: s });
+  });
+  await page.route('**/api/call', async (route) => {
+    const { action, args } = route.request().postDataJSON();
+    if (action !== 'eventDetails') return route.continue();
+    asked.push(args);
+    return route.fulfill({ json: { ok: true, result: { location: '12 Shore Road', url: 'https://example.com/stay', people: ['Jo Park'], notes: '<p>Key is <b>under</b> the mat<img src=x onerror="window.broken=1"></p><p>Call first</p>' } } });
+  });
+  const facts = () => page.locator('.detail.event .fact').allTextContents();
+  try {
+    await call('calendar', { scale: 'month' });
+    await call('setLayout', { value: 'calendar' });
+    const today = `[data-dayhead="${(await until((now) => now.calendar.scale === 'month', 'a month')).calendar.days.indexOf(hour(0))}"]`;
+    await page.waitForSelector(`${today} [data-event="stay"]`);
+    await page.waitForTimeout(450);
+    await page.click(`${today} [data-event="stay"]`);
+    await page.waitForSelector('.detail.event .detail-notes');
+    expect(await page.textContent('.detail .detail-title'), 'Stay at the lake', 'the title');
+    const said = await facts();
+    ok(said[0].includes(' – '), `three days read "${said[0]}"`);
+    expect(said.slice(1), ['Life', '12 Shore Road', 'https://example.com/stay', 'Jo Park'], 'the rest of it');
+    expect((await page.textContent('.detail .detail-notes')).trim(), 'Key is under the mat\nCall first', 'notes written as a web page');
+    expect(asked[0], { id: 'stay', start: stay.start }, 'which one was asked about');
+    expect(await page.locator('.day-item.event.selected').count(), 1, 'the days marked as open');
+    await page.waitForTimeout(200);
+    if (shots) await page.screenshot({ path: `${shots}/card-event.png` });
+
+    // A task takes its place at one press, and it a task's.
+    const first = `.month-cell${today} .day-item.task`;
+    const id = await page.getAttribute(first, 'data-id');
+    await page.click(first + ' .name', { timeout: 4000 });
+    await page.waitForSelector(`.detail[data-id="${id}"]`);
+    await page.click(`${today} [data-event="stay"]`, { timeout: 4000 });
+    await page.waitForSelector('.detail.event');
+    await until((now) => !now.detail, 'the task closing');
+    await page.click(first + ' .name', { timeout: 4000 });
+    await page.waitForSelector(`.detail[data-id="${id}"]`);
+    await page.keyboard.press('Escape');
+    await until((now) => !now.detail, 'the task closing again');
+    await until((now) => !now.detail, 'the task closing');
+
+    // And on the hours.
+    await call('calendar', { scale: 'day' });
+    await page.waitForSelector('.entry.busy[data-event="dinner"]');
+    await gridPoint(0, 17 * 60 + 30);
+    await page.click('.entry.busy[data-event="dinner"]');
+    await page.waitForSelector('.detail.event');
+    expect(await page.textContent('.detail .detail-title'), 'Dinner <b>with</b> Jo', 'a title is not markup');
+    ok((await facts())[0].includes('5:00 – 6:00 PM'), `an hour reads "${(await facts())[0]}"`);
+    ok(!(await page.evaluate(() => window.broken)), 'something in the notes ran');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('#app.detail-open'));
+  } finally {
+    await page.unroute('**/api/state');
+    await page.unroute('**/api/call');
+    await call('inspect', {});
+    await call('select', { ids: [] });
+    await call('calendar', { scale: SCALE });
+    await call('calendar', { today: true });
+    await call('setLayout', { value: 'split' });
+    await until((now) => now.ui.layout === 'split' && now.calendar.scale === SCALE, 'the window as it was');
+    await page.waitForTimeout(450);
+  }
+});
+
 check('a phone shows one thing at a time, and nothing wider than itself', async () => {
   const s = await state();
   const subject = task(s, 'Book the dentist');
@@ -566,7 +691,7 @@ check('a phone shows one thing at a time, and nothing wider than itself', async 
   }
 });
 
-check('the detail panel opens beside the list, and what is typed there is kept', async () => {
+check('a task\'s card opens beside the list, and what is typed there is kept', async () => {
   const before = await state();
   const subject = task(before, 'Buy a birthday present for Sam');
   const outer = await page.evaluate(() => [innerWidth, innerHeight]);

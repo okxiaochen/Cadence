@@ -1,4 +1,4 @@
-// A task's detail, as a panel on the right edge of the window.
+// A task's detail. Where it is drawn is card.js's business.
 //
 // The title and the notes are the page; everything else is a row of small
 // buttons that say their current value and open a menu to change it. A task's
@@ -50,6 +50,8 @@
   }
 
   C.renderDetail = function () {
+    const event = C.renderEvent();
+    if (event) return event;
     const task = C.state.detail;
     if (!task) return `<aside class="detail" data-key="detail"></aside>`;
 
@@ -98,8 +100,9 @@
       + `<button class="icon-btn" data-action="delete-sub" title="Delete subtask">${C.icon('close', 12)}</button>`
       + `</div>`)).join('');
 
-    return `<aside class="detail${task.done ? ' done' : ''}" data-key="detail" data-id="${esc(task.id)}">`
-      + `<div class="detail-head" data-chrome>`
+    return `<aside class="detail${task.done ? ' done' : ''}" data-key="detail" data-id="${esc(task.id)}" role="dialog" aria-label="${esc(task.title)}">`
+      + `<i class="arrow"></i>`
+      + `<div class="detail-head">`
       + `<button class="icon-btn" data-action="detail-more" title="More">${C.icon('more')}</button>`
       + `<button class="icon-btn" data-action="detail-close" title="Close (Esc)">${C.icon('close')}</button>`
       + `</div>`
@@ -141,12 +144,17 @@
       + `</aside>`;
   };
 
-  // Text areas grow with what is in them instead of scrolling inside the panel.
+  // Text areas grow with what is in them instead of scrolling inside the card.
+  // They are nothing for a moment on the way, and the card's own scroll would
+  // give up its place to that.
   C.fitTextAreas = function () {
+    const scroll = document.querySelector('.detail-scroll');
+    const top = scroll ? scroll.scrollTop : 0;
     for (const area of document.querySelectorAll('.detail textarea')) {
       area.style.height = 'auto';
       area.style.height = area.scrollHeight + 'px';
     }
+    if (scroll && scroll.scrollTop !== top) scroll.scrollTop = top;
   };
 
   // ---- Edits ---------------------------------------------------------------
@@ -172,7 +180,7 @@
       clearTimeout(notesTimer);
       notesTimer = setTimeout(C.flushNotes, 500);
     }
-    if (role === 'detail-title' || role === 'detail-notes') C.fitTextAreas();
+    if (role === 'detail-title' || role === 'detail-notes') { C.fitTextAreas(); C.placeCard(); }
   };
 
   C.detailCommit = function (field) {
@@ -223,7 +231,11 @@
 
   // ---- Actions -------------------------------------------------------------
 
-  C.actions['detail-close'] = () => { C.flushNotes(); C.call('inspect', {}); };
+  C.actions['detail-close'] = () => {
+    C.flushNotes();
+    if (C.ui.event) { C.ui.event = null; C.invalidate(); }
+    C.call('inspect', {});
+  };
   C.actions['delete-sub'] = (node) => C.call('delete', { ids: [node.closest('[data-id]').dataset.id] });
   // ---- The time entry editor ------------------------------------------------
 

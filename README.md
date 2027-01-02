@@ -85,7 +85,7 @@ The chat around them is drawn, as yours will look like the app you use.
 
 ## On all your devices, without an account
 
-<img alt="Cadence on an iPad: the list, and one task's details open beside it" src="docs/images/ipad.png">
+<img alt="Cadence on an iPad: the list, and one task open in a card beside it" src="docs/images/ipad.png">
 
 <p>
 <img width="32%" alt="Cadence on an iPhone: today's list" src="docs/images/iphone-list.png">

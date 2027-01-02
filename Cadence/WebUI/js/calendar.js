@@ -82,7 +82,8 @@
   function busyHTML(event, hh) {
     const top = C.minutesInto(event.start) / 60 * hh;
     const height = Math.max(3, (event.end - event.start) / C.MIN / 60 * hh - 1);
-    return `<div class="entry busy${density(height)}" data-key="e:${esc(event.id)}:${event.start}" title="${esc(event.title)}" `
+    return `<div class="entry busy${density(height)}${C.eventIsOpen(event.id, event.day, event.start) ? ' selected' : ''}" data-key="e:${esc(event.id)}:${event.start}" `
+      + `data-event="${esc(event.id)}" data-start="${event.start}" role="button" title="${esc(event.title)}" `
       + `style="--c:${esc(event.color)};top:${top.toFixed(1)}px;height:${height.toFixed(1)}px;left:2px;right:2px">`
       + `<div class="entry-title">${esc(event.title)}</div></div>`;
   }
@@ -116,9 +117,9 @@
       .filter((entry) => entry.day === index && entry.kind === 'block')
       .map((entry) => ({ kind: 'task', key: 'b:' + entry.id, id: entry.taskID, title: entry.title, color: entry.color, done: entry.done, at: entry.start, end: entry.end }))
       .concat(calendar.busy.filter((event) => event.day === index)
-        .map((event) => ({ kind: 'event', key: 'e:' + event.id + event.start, title: event.title, color: event.color, at: event.start, end: event.end })))
+        .map((event) => ({ kind: 'event', id: event.id, day: index, key: 'e:' + event.id + event.start, title: event.title, color: event.color, at: event.start, end: event.end })))
       .sort((a, b) => a.at - b.at);
-    return lane.events.map((event) => ({ kind: 'event', key: 'e:' + event.id, title: event.title, color: event.color }))
+    return lane.events.map((event) => ({ kind: 'event', id: event.id, day: index, key: 'e:' + event.id, title: event.title, color: event.color }))
       .concat(lane.tasks.filter((item) => !item.done).map(task), timed, lane.tasks.filter((item) => item.done).map(task));
   }
 
@@ -126,7 +127,8 @@
     const time = item.at ? `<span class="at">${esc(shortTime(item.at))}</span>` : '';
     const tip = item.title + (item.at ? `\n${C.timeRange(item.at, item.end)}` : '');
     if (item.kind === 'event') {
-      return `<div class="day-item event" data-key="${esc(item.key)}" style="--c:${esc(item.color)}" title="${esc(tip)}">`
+      return `<div class="day-item event${C.eventIsOpen(item.id, item.day, item.at) ? ' selected' : ''}" data-key="${esc(item.key)}" `
+        + `data-event="${esc(item.id)}"${item.at ? ` data-start="${item.at}"` : ''} role="button" style="--c:${esc(item.color)}" title="${esc(tip)}">`
         + `<i class="dot"></i><span class="name">${time}${esc(item.title)}</span></div>`;
     }
     const lifted = C.dragging && C.dragging.kind === 'task' && C.dragging.ids.includes(item.id);
@@ -516,12 +518,21 @@
 
   // What a month's day had no room for. Each opens, as the ones showing do.
   C.actions['allday-more'] = (node) => {
-    const rest = itemsOn(Number(node.dataset.day), true).slice(Number(node.dataset.shown));
+    const index = Number(node.dataset.day);
+    const from = `[data-dayhead="${index}"] .day-more`;
+    const rest = itemsOn(index, true).slice(Number(node.dataset.shown));
     C.openMenu({ rect: node.getBoundingClientRect() }, rest.map((item) => ({
       label: (item.at ? shortTime(item.at) + '  ' : '') + item.title,
       color: item.color,
-      disabled: item.kind === 'event',
-      action: () => { C.select([item.id], item.id); C.call('inspect', { id: item.id }); },
+      action: () => {
+        if (item.kind === 'event') {
+          C.cardFrom(`e:${item.id}:${C.state.calendar.days[index]}`, from);
+          C.openEvent(item.id, index, item.at);
+          return;
+        }
+        C.cardFrom(item.id, from);
+        C.select([item.id], item.id); C.call('inspect', { id: item.id });
+      },
     })));
   };
   C.actions['cal-title-menu'] = (node) => {

@@ -15,6 +15,14 @@ struct BusyEvent: Identifiable, Hashable {
     var interval: DateInterval { DateInterval(start: start, end: min(end, start.addingTimeInterval(86_400 * 2))) }
 }
 
+/// The rest of an event, for somebody who has opened it.
+struct EventDetails {
+    var location: String
+    var url: String
+    var notes: String
+    var people: [String]
+}
+
 struct CalendarSource: Identifiable, Hashable {
     var id: String
     var title: String

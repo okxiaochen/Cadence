@@ -13,6 +13,17 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **A task opens in a card beside it.** It used to open in a panel that took its
+  width from the calendar. Now it lies over the window, pointing at what you
+  pressed, and nothing behind it moves. Press anywhere else, or Escape, to put it
+  away.
+- **One press opens, in the calendar.** It took two. In the list one press still
+  selects, and two open.
+- **Calendar events open too.** Press one to see when it is, which calendar it is
+  in, where, who is invited, and its notes and links. They are still changed in
+  Apple's Calendar. On a device that opens your server, an event shows its title
+  and time, which is all your Mac sends.
+
 ## 0.25.0 — 2027-01-01
 
 - **Go to any month.** Press the calendar's title and pick from the months of a

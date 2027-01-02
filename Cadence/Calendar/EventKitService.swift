@@ -124,6 +124,24 @@ final class EventKitService {
             .sorted { $0.start < $1.start }
     }
 
+    /// Where an event is, who is coming and what it says. One of a series has
+    /// the id of all of them, so the one meant is the one that starts then.
+    func details(id: String, start: Date) -> EventDetails? {
+        guard access == .authorized else { return nil }
+        let predicate = store.predicateForEvents(
+            withStart: start.addingTimeInterval(-1), end: start.addingTimeInterval(60), calendars: nil
+        )
+        guard let event = store.events(matching: predicate).first(where: {
+            $0.eventIdentifier == id && abs($0.startDate.timeIntervalSince(start)) < 1
+        }) else { return nil }
+        return EventDetails(
+            location: event.location ?? "",
+            url: event.url?.absoluteString ?? "",
+            notes: event.notes ?? "",
+            people: (event.attendees ?? []).compactMap(\.name)
+        )
+    }
+
     private func reload() {
         guard let lastRange else { return }
         load(range: lastRange, hiddenCalendarIDs: Preferences.shared.hiddenCalendarIDs)

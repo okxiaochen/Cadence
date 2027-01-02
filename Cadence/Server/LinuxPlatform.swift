@@ -118,6 +118,8 @@ final class EventKitService {
         if self.range != range { self.range = range }
     }
     func requestAccess() async {}
+    /// A Mac sends when a meeting is and what it is called, and no more.
+    func details(id: String, start: Date) -> EventDetails? { nil }
 }
 
 @MainActor

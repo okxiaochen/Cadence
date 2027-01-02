@@ -75,6 +75,7 @@
         grab: grid.minutesAt(event.clientY) - C.minutesInto(entry.start),
         x: event.clientX, y: event.clientY, pointerId: event.pointerId,
       };
+      press.opens = entry.taskID;
       if (touch) hold(choose, entry.taskID);
       return;
     }
@@ -91,6 +92,7 @@
       press = taskPress([id], allDay.querySelector('.name').textContent, event);
       // The day it is on already: let go there, and nothing was asked for.
       press.day = Number(allDay.closest('[data-dayhead]').dataset.dayhead);
+      press.opens = id;
       if (touch) hold(choose, id);
       return;
     }
@@ -412,6 +414,9 @@
 
     if (!C.dragging) {
       if (pressed.collapseTo) C.select([pressed.collapseTo], pressed.collapseTo);
+      // In the calendar one press opens, as it does in the system's. In the
+      // list it selects: rows are picked several at a time.
+      if (pressed.opens) C.call('inspect', { id: pressed.opens }).catch(() => {});
       return;
     }
 

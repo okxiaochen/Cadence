@@ -115,7 +115,6 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 #app {
   --sidebar-w: 216px;
   --list-w: 380px;
-  --detail-w: 372px;
   position: relative;
   display: flex;
   height: 100vh;
@@ -159,9 +158,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   flex: 1;
   min-width: 0;
   display: flex;
-  transition: margin-right 0.26s var(--ease);
 }
-.detail-push .main { margin-right: var(--detail-w); }
 
 .resizing * { transition: none !important; }
 .resizing, .resizing * { cursor: col-resize !important; }
@@ -725,7 +722,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .day-item .check { flex: none; width: 13px; height: 13px; margin-top: 1.5px; }
 .day-item .check svg { width: 8px; height: 8px; }
 .day-item .dot { flex: none; width: 6px; height: 6px; margin: 5px 3.5px 0; border-radius: 50%; background: var(--c); }
-.day-item.task:hover { background: var(--hover); }
+.day-item:hover { background: var(--hover); }
 .day-item.event { color: var(--text-2); }
 .day-item.done .name { color: var(--text-3); text-decoration: line-through; }
 .day-item.selected, .day-item.selected:hover { background: color-mix(in srgb, var(--accent) 15%, transparent); }
@@ -979,6 +976,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 }
 .entry.busy::before { width: 2px; opacity: 0.55; }
 .entry.busy .entry-title { font-weight: 450; }
+.entry.busy.selected { background: color-mix(in srgb, var(--c) 26%, var(--bg)); }
 
 .grip {
   position: absolute;
@@ -1090,36 +1088,63 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 
 /* ---- Detail --------------------------------------------------------------- */
 
+/* A card over the window, beside what it is about: card.js puts it there. On a
+   phone it is the whole screen instead, in the last section. */
 .detail {
   position: absolute;
-  top: 0; right: 0; bottom: 0;
-  width: var(--detail-w);
+  top: var(--card-y, 0); left: var(--card-x, 0);
+  width: 348px;
+  max-height: min(660px, calc(100vh - 20px));
   display: flex;
   flex-direction: column;
-  background: var(--page);
-  border-left: 1px solid var(--line);
-  transform: translateX(100%);
-  transition: transform 0.26s var(--ease), box-shadow 0.26s;
-  z-index: 12;
+  background: var(--raised);
+  border-radius: 13px;
+  box-shadow: var(--shadow);
+  z-index: 40;
 }
-.detail-open .detail { transform: none; }
-.detail-open:not(.detail-push) .detail { box-shadow: -18px 0 40px rgba(0, 0, 0, 0.16); }
-.translucent .detail-open:not(.detail-push) .detail {
-  background: var(--float);
-  -webkit-backdrop-filter: blur(30px) saturate(1.4);
-  backdrop-filter: blur(30px) saturate(1.4);
+#app:not(.detail-open) .detail { visibility: hidden; }
+.detail-open .detail { animation: card 0.14s var(--ease); }
+@keyframes card { from { opacity: 0; transform: scale(0.97); } }
+/* What is being carried may be going to what is under it. */
+.dragging .detail { visibility: hidden; }
+
+.arrow {
+  position: absolute;
+  width: 13px; height: 13px;
+  background: var(--raised);
+  transform: rotate(45deg);
+  display: none;
 }
+[data-side="right"] .arrow, [data-side="left"] .arrow { display: block; top: calc(var(--arrow-y) - 6.5px); }
+[data-side="below"] .arrow, [data-side="above"] .arrow { display: block; left: calc(var(--arrow-x) - 6.5px); }
+[data-side="right"] .arrow { left: -6px; box-shadow: -0.5px 0.5px 0 0 var(--line-strong); }
+[data-side="left"] .arrow { right: -6px; box-shadow: 0.5px -0.5px 0 0 var(--line-strong); }
+[data-side="below"] .arrow { top: -6px; box-shadow: -0.5px -0.5px 0 0 var(--line-strong); }
+[data-side="above"] .arrow { bottom: -6px; box-shadow: 0.5px 0.5px 0 0 var(--line-strong); }
 
 .detail-head {
-  flex: none;
-  height: var(--header);
+  position: absolute;
+  top: 10px; right: 10px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
-  padding: 0 10px;
+  gap: 2px;
+  border-radius: 7px;
+  background: var(--raised);
+  z-index: 1;
 }
-.detail-scroll { flex: 1; overflow-y: auto; padding: 0 18px 24px; }
+.detail-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px 18px; }
+.detail-scroll .detail-title-row { padding-right: 56px; }
+.detail.event .detail-title-row { padding-right: 28px; }
+
+.detail.event .detail-title, .fact span { -webkit-user-select: text; user-select: text; overflow-wrap: anywhere; }
+.detail.event .detail-title-row .dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--c); }
+.facts { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.fact { display: flex; gap: 9px; }
+.fact .icon { margin-top: 2px; color: var(--text-3); }
+.fact span { flex: 1; min-width: 0; }
+.fact a { color: var(--accent); text-decoration: none; }
+.fact a:hover { text-decoration: underline; }
 
 .detail-title-row { display: flex; gap: 10px; align-items: flex-start; }
 .detail-title-row .check { margin-top: 3.5px; }
@@ -1171,6 +1196,8 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   overflow: hidden;
   line-height: 1.5;
 }
+:root:not(.phone) .detail-notes { min-height: 40px; }
+:root .detail.event .detail-notes { min-height: 0; }
 /* The notes as they read, not as they were typed: the same box, the same
    lines, with the emphasis drawn and the addresses live. */
 .detail-notes.rendered {
@@ -1581,11 +1608,22 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
    size — text to be read at arm's length, and targets for a thumb. */
 
 .phone body { font-size: 16px; }
-.phone #app { --detail-w: 100%; --gutter: 46px; --header: 54px; }
+.phone #app { --gutter: 46px; --header: 54px; }
 .phone .pane.list .pane-inner, .phone .pane.cal .pane-inner { min-width: 0; }
 .phone .pane-head { gap: 4px; padding: 0 10px; }
 .phone .pane.list .pane-head { padding-left: 10px; }
-.phone .detail { border-left: 0; }
+.phone .detail {
+  inset: 0;
+  width: auto;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--page);
+  transform: translateX(100%);
+  transition: transform 0.26s var(--ease), visibility 0.26s;
+}
+.phone .detail-open .detail { transform: none; animation: none; }
+.phone .arrow { display: none; }
 
 .phone .icon-btn { width: 38px; height: 38px; border-radius: 9px; }
 .phone .text-btn { height: 36px; }
@@ -1649,7 +1687,9 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .phone .dayhead .dow { font-size: 12.5px; }
 .phone .cal-banner { font-size: 13.5px; }
 
-.phone .detail-head { padding: 0 8px; }
+.phone .detail-head { position: static; flex: none; height: var(--header); padding: 0 8px; gap: 4px; background: none; }
+.phone .detail-scroll { padding: 0 18px 24px; }
+.phone .detail-scroll .detail-title-row { padding-right: 0; }
 .phone .detail-title { font-size: 21px; }
 .phone .detail-title-row .check { margin-top: 3px; }
 .phone .props { gap: 8px; }

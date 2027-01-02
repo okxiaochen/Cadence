@@ -449,7 +449,7 @@ at 10:30 is hiding today. Write it through `AppModel.showsOverdue`, never
 `Preferences` directly: the list observation and the sidebar badges restart off
 `query`, and setting the preference alone leaves both stale.
 
-The detail panel is part of the page, docked inside the window. It was a
+The detail is a card in the page, over the window (see "The card"). It was a
 separate floating window once (`TaskDetailPanelController`), and most of what
 that cost — stranding itself on the desktop when the main window was
 minimised, floating over other applications, needing an event monitor to
@@ -463,8 +463,10 @@ The panel follows `selection` while it is open, and only then —
 `inspectedID` assignment is the follow. Opening on the first single click was
 the obvious reading of "I have to click twice" and is the wrong fix with a
 mouse: a single click is also how a row is selected to drag, complete or
-arrow through. (A finger is different, and a tap does open it — see "On
-another device".) Clearing the selection closes it; so does Escape.
+arrow through. That is the **list**. In the calendar a press let go without
+dragging does open it, as in the system's Calendar, which the user asked for. (A
+finger is different, and a tap opens it anywhere — see "On another device".)
+Clearing the selection closes it; so does Escape.
 
 A new task inherits the list it was typed into — project, tag, and date —
 which is why `createTodo` takes a `CaptureContext` rather than reading
@@ -556,6 +558,23 @@ step. `C.render` makes HTML from `(state, ui)` and `C.morph` reconciles the
 DOM by `data-key`, which is what keeps a focused field, a scroll position and
 a running transition alive across a redraw. Every colour is a variable at the
 top of `app.css`; that is the whole theming story.
+
+**The card** (`card.js`) is where an open task is drawn, and an event from
+Apple's calendars. It was a panel docked at the right edge until the user pointed
+at the system's Calendar: it took its width from the month, so every title was cut
+shorter to read one. It goes beside what was pressed, over everything, and moves
+nothing. On a phone it is the whole screen.
+
+- Anything pressed outside it closes it, without swallowing the press. Something
+  being dragged hides it, as it may be going to what is underneath.
+- A change made *in* it does not move it (`held`), though what it points at may
+  have gone to another day. The next button would be gone from under the pointer.
+- `C.ui.event` is the page's alone: the app has no idea an event is open. What is
+  in one (`eventDetails`) is asked for when it is opened, and is not in `state()`.
+  A server has only what `SharedCalendar` was sent, and says no more than that.
+- An event's notes are other people's words, often HTML. `plain` keeps the text.
+- It lies over the header, so its rectangle is reported as not being the header
+  (`reportChrome`), or a press on it would drag the window.
 
 **⌘K** (`palette.js`) is one field for tasks, lists and commands. Tasks are
 looked for in Swift (`TodoRepository.search`, the same words as

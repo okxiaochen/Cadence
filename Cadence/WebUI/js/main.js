@@ -50,18 +50,9 @@
     root.style.setProperty('--list-w', list + 'px');
   };
 
-  // Whether the detail panel has room to sit beside the content, or has to
-  // lie over the edge of it.
-  function detailPushes() {
-    const needed = C.ui.layout === 'split' ? 760 : 440;
-    const sidebar = C.sidebarDocked() ? C.ui.sizes.sidebar : 0;
-    return innerWidth - sidebar - 372 >= needed;
-  }
-
   C.render = function () {
     if (!C.state) return;
     const ui = C.ui;
-    const open = !!C.state.detail;
     document.documentElement.classList.toggle('phone', C.phone());
     if (C.phone() && ui.layout === 'split') ui.layout = 'list';
 
@@ -72,8 +63,9 @@
     if (squeezed) classes.push('sidebar-squeezed');
     if (ui.sidebarOver) classes.push('sidebar-over');
     if (ui.fullscreen) classes.push('fullscreen');
-    if (open) classes.push('detail-open');
-    if (open && detailPushes()) classes.push('detail-push');
+    // An event that is no longer on the calendar is let go of while drawing.
+    const detail = C.renderDetail();
+    if (C.cardOpen()) classes.push('detail-open');
     root.className = classes.join(' ');
     C.applySizes();
 
@@ -86,11 +78,12 @@
       + `<div class="split-handle" data-key="handle" data-resize="split"></div>`
       + C.renderCalendar(!listFirst, ui.layout !== 'list')
       + `</main>`
-      + C.renderDetail();
+      + detail;
 
     C.morph(root, html);
     C.afterCalendarRender();
     C.fitTextAreas();
+    C.placeCard();
     if (C.settled !== undefined && C.settled !== null) {
       // One render with the dropped block's transition off, then back on.
       C.settled = null;
@@ -99,7 +92,12 @@
     C.reportChrome();
   };
 
+  let detailWas = null;
   C.onState = function () {
+    // A task opened from anywhere else takes the place of an event.
+    const detail = C.state.detail ? C.state.detail.id : null;
+    if (detail && detail !== detailWas) C.ui.event = null;
+    detailWas = detail;
     C.stateArrivedForDrag();
   };
 
@@ -127,6 +125,8 @@
       }
     }
     for (const handle of document.querySelectorAll('[data-resize]')) solid.push(box(handle).map((v, i) => (i === 0 ? v - 4 : i === 2 ? v + 8 : v)));
+    // The card can lie over a header, and there it is not the header.
+    if (C.cardRect()) solid.push(C.cardRect());
     const message = JSON.stringify({ drag, solid });
     if (message === reported) return;
     reported = message;
@@ -134,7 +134,8 @@
   };
   window.addEventListener('resize', () => { C.invalidate(); });
   root.addEventListener('transitionend', (event) => {
-    if (event.propertyName === 'flex-basis' || event.propertyName === 'margin-left' || event.propertyName === 'margin-right') {
+    if (event.propertyName === 'flex-basis' || event.propertyName === 'margin-left' || event.propertyName === 'transform') {
+      C.placeCard();
       C.reportChrome();
     }
   });
@@ -285,7 +286,7 @@
     } else if (command) {
       handled = false;
     } else if (event.key === 'Escape') {
-      if (C.state.detail) C.actions['detail-close']();
+      if (C.cardOpen()) C.actions['detail-close']();
       else if (selection.length) C.select([], null);
       else if (C.ui.selectedBlock) C.selectBlock(null);
       else handled = false;
