@@ -449,6 +449,8 @@
       if (id) C.addSubtask(id);
     } else if (name === 'search') {
       C.openPalette();
+    } else if (name === 'goToDate') {
+      C.showDate();
     }
   };
 

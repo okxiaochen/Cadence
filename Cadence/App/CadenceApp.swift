@@ -277,6 +277,10 @@ struct CadenceApp: App {
 
             Button("Today") { model.goToToday() }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
+            Button("Go to Date…") {
+                NotificationCenter.default.post(name: .webCommand, object: "goToDate")
+            }
+            .keyboardShortcut("t", modifiers: [.command, .option])
             Button("Previous") { model.stepCalendar(by: -1) }
                 .keyboardShortcut(.leftArrow, modifiers: .option)
             Button("Next") { model.stepCalendar(by: 1) }

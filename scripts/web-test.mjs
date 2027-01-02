@@ -547,12 +547,10 @@ check('a phone shows one thing at a time, and nothing wider than itself', async 
     expect(await overflow(), [], 'cut off in the month');
     const marked = month.calendar.days.indexOf(month.today);
     expect(await page.locator(`.month-cell[data-dayhead="${marked}"] .marks i`).count(), 4, 'marks on today');
-    ok((await page.locator('.month-picked .name').allTextContents()).includes('Book the dentist'), 'today\'s list is not under the month');
-    await drag(await centre(`.month-picked .day-item[data-id="${subject.id}"]`), await centre(`.month-cell[data-dayhead="${nearby(month)}"]`));
+    ok((await onDay(marked)).includes('Book the dentist'), 'today\'s list is not under the month');
+    await drag(await centre(`.month-list .day-item[data-id="${subject.id}"]`), await centre(`.month-cell[data-dayhead="${nearby(month)}"]`));
     await until((now) => now.calendar.allDay[nearby(month)].tasks.some((item) => item.id === subject.id), 'the one dragged up onto another day');
     await undo();
-    await page.click(`.month-cell[data-dayhead="${nearby(month)}"]`);
-    ok(!(await page.locator('.month-picked .name').allTextContents()).includes('Book the dentist'), 'pressing another day left today\'s list there');
     await page.evaluate((scale) => C.setScale(scale), SCALE);
     await until((now) => now.calendar.scale === SCALE, 'the scale it started on');
     await page.click('.pane.cal [data-layout="list"]');
@@ -1003,6 +1001,87 @@ async function inCalendar({ layout = 'calendar', scale, hours = false, size }, b
 const nearby = (s) => { const i = s.calendar.days.indexOf(s.today); return i + 1 < s.calendar.days.length ? i + 1 : i - 1; };
 const sameClock = (ms, other) => clock(ms).split('@')[1] === clock(other).split('@')[1];
 const onDay = (index) => page.evaluate((i) => Array.from(document.querySelectorAll(`[data-dayhead="${i}"] .day-item .name`)).map((n) => n.lastChild.textContent), index);
+
+check('a small month lists all of its days, and a press goes to one', async () => {
+  const months = (ms, by) => { const date = new Date(ms); return new Date(date.getFullYear(), date.getMonth() + by, 1).getTime(); };
+  const start = await state();
+  const far = months(start.today, 14);
+  const day = (n) => new Date(new Date(far).getFullYear(), new Date(far).getMonth(), n).getTime();
+  const made = [];
+  try {
+    for (const [text, n] of [['Early one', 3], ['Middle one', 15], ['Late one', 27]].concat(Array.from({ length: 16 }, (_, i) => [`Filler ${i + 1}`, 20]))) {
+      made.push((await call('createTask', { text, day: day(n) })).id);
+    }
+    await inCalendar({ scale: 'month', layout: 'split', size: { width: 960, height: 760 } }, async () => {
+      await page.waitForSelector('.month.small');
+
+      // Fourteen months on, in four presses and not fourteen.
+      await page.click('.cal-title');
+      const years = new Date(far).getFullYear() - new Date(start.today).getFullYear();
+      for (let i = 0; i < years; i += 1) await page.click('.menu-build [data-step="1"]');
+      await page.click(`.menu-build [data-month="${far}"]`);
+      const there = await until((s) => s.calendar.month === far, 'the month picked from the title');
+      ok(!(await page.locator('.menu').count()), 'the menu stayed up after a month was picked');
+      await page.waitForSelector(`.month-list[data-key="list:${far}"]`);
+
+      const listed = await page.evaluate(() => Array.from(document.querySelectorAll('.month-list .dayhead')).map((n) => [
+        new Date(C.state.calendar.days[Number(n.dataset.dayhead)]).getDate(), n.querySelectorAll('.day-item').length, !!n.querySelector('.day-field')]));
+      expect(listed, [[1, 0, true], [3, 1, false], [15, 1, false], [20, 16, false], [27, 1, false]], 'the days listed: how many on each, and where to type');
+
+      const at = (n) => there.calendar.days.indexOf(day(n));
+      await page.click(`.month-cell[data-dayhead="${at(15)}"]`);
+      await page.waitForFunction((i) => {
+        const list = document.querySelector('.month-list').getBoundingClientRect();
+        return Math.abs(document.querySelector(`.month-list [data-dayhead="${i}"]`).getBoundingClientRect().top - list.top) < 3;
+      }, at(15), { timeout: 3000 });
+      expect(await page.locator('.month-list .day-field').count(), 1, 'fields to type in');
+
+      // An empty day is there once it is pressed, and what is typed is its.
+      await page.click(`.month-cell[data-dayhead="${at(9)}"]`);
+      await page.fill(`.month-list [data-dayhead="${at(9)}"] .day-field`, 'Typed on the ninth');
+      await page.keyboard.press('Enter');
+      const typed = await until((s) => s.calendar.allDay[at(9)].tasks.some((item) => item.title === 'Typed on the ninth'), 'the one typed');
+      made.push(typed.calendar.allDay[at(9)].tasks[0].id);
+
+      // A day of the month after is in the month after.
+      const outside = there.calendar.days.findIndex((ms) => ms >= months(far, 1));
+      if (outside >= 0) {
+        await page.click(`.month-cell[data-dayhead="${outside}"]`);
+        await until((s) => s.calendar.month === months(far, 1), 'the month of the day pressed');
+      }
+      await call('calendar', { today: true });
+      await until((s) => s.calendar.month === months(start.today, 0), 'this month again');
+    });
+  } finally {
+    for (const id of made) await call('delete', { ids: [id] });
+  }
+});
+
+check('the title goes to any day, and a date picker to any month', async () => {
+  const start = await state();
+  const now = new Date(start.today);
+  const target = new Date(now.getFullYear() + 2, 4, 18).getTime();
+  await inCalendar({ scale: 'week', size: { width: 1180, height: 800 } }, async () => {
+    await page.click('.cal-title');
+    expect(await page.locator('.menu .menu-item').count(), 0, 'what has its own button is said again in the menu');
+    expect(await page.locator('.menu-build .day.within').count(), 7, 'the days on show, marked');
+    await page.click('.menu-build .month-name');
+    await page.click('.menu-build [data-step="1"]');
+    await page.click('.menu-build [data-step="1"]');
+    await page.click(`.menu-build [data-month="${new Date(now.getFullYear() + 2, 4, 1).getTime()}"]`);
+    await page.click(`.menu-build [data-day="${target}"]`);
+    await until((s) => s.calendar.days.includes(target) && s.calendar.days.length === 7, 'the week of the day picked');
+    expect(await page.locator('.cal-board .dayhead').count(), 7, 'days drawn');
+    ok(!/\d{10}/.test(await page.locator('.cal-board').innerText()), 'numbers that are nobody\'s business under a day');
+
+    // Typed, as ⌘K and the Calendar menu have it.
+    await page.evaluate(() => C.command('goToDate'));
+    await page.fill('.date-picker .phrase', 'tomorrow');
+    await page.keyboard.press('Enter');
+    await until((s) => s.calendar.days.includes(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime()), 'the week tomorrow is in');
+    await page.keyboard.press('Escape');
+  });
+});
 
 check('a month says what is on each day, and things are ticked, moved and typed there', async () => {
   await inCalendar({ scale: 'month', size: { width: 1180, height: 1500 } }, async () => {

@@ -46,6 +46,10 @@
           swatch.addEventListener('click', () => { C.closeMenu(); item.pick(hex); });
           row.appendChild(swatch);
         }
+      } else if (item.build) {
+        // Something that is pressed more than once before it is finished with.
+        row = element('div', 'menu-build');
+        item.build(row, () => C.closeMenu());
       } else if (item.input) {
         row = element('div', 'menu-input');
         const field = document.createElement('input');

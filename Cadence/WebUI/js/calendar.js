@@ -91,7 +91,7 @@
   C.hasGrid = () => C.state.calendar.scale === 'day' || (C.state.calendar.scale !== 'month' && C.ui.hours);
 
   // A pane with no room for seven titles side by side: a month is then marks
-  // with the chosen day's list under it, and a week is a day after another.
+  // with all of its days' lists under it, and a week is a day after another.
   const NARROW = 520;
   const pane = () => document.querySelector('.pane.cal .pane-inner');
   const narrow = () => {
@@ -154,11 +154,12 @@
   }
 
   // A day of a week, or the only one: its name, and all of what is on it.
-  function dayColumn(day, index) {
-    return `<div class="dayhead${dayClasses(day, index)}" data-key="d:${index}" data-dayhead="${index}">`
+  // `field` is for a day that always has somewhere to type.
+  function dayColumn(day, index, field) {
+    return `<div class="dayhead${dayClasses(day, index)}${field ? ' picked' : ''}" data-key="d:${index}" data-dayhead="${index}">`
       + `<button class="dayhead-date" data-action="cal-open-day" data-day="${day}" title="Show this day">`
       + `<span class="dow">${esc(C.weekday(day))}</span><span class="num">${new Date(day).getDate()}</span></button>`
-      + `<div class="day-items">${itemsOn(index, !C.hasGrid()).map(itemHTML).join('')}${addHTML(day)}</div></div>`;
+      + `<div class="day-items">${itemsOn(index, !C.hasGrid()).map(itemHTML).join('')}${field || addHTML(day)}</div></div>`;
   }
 
   // How tall a line in a month is, and what is above the first of them.
@@ -182,14 +183,18 @@
           + `<span class="num">${date.getDate()}</span>`
           + `<span class="marks">${items.slice(0, 4).map((item) => `<i class="${item.done ? 'done' : ''}${item.kind === 'event' ? ' event' : ''}" style="--c:${esc(item.color)}"></i>`).join('')}</span></button>`;
       }).join('');
-      const day = days[picked];
-      const items = itemsOn(picked, true);
+      // Every day of the month with something on it, and the picked one
+      // whatever is: a month read a day at a time is thirty presses.
+      const lists = days.map((day, index) => {
+        if (!inMonth(day)) return '';
+        if (index === picked) {
+          return dayColumn(day, index, `<div class="day-new" data-key="new"><span class="plus">${C.icon('plus', 13)}</span>${fieldHTML(day)}</div>`);
+        }
+        return itemsOn(index, true).length ? dayColumn(day, index) : '';
+      }).join('');
       return `<div class="month small" data-key="month"><div class="month-names">${names}</div>`
         + `<div class="month-weeks" data-key="weeks" style="--weeks:${weeks}">${cells}</div>`
-        + `<div class="month-picked${target(picked) ? ' drop' : ''}" data-key="picked" data-dayhead="${picked}">`
-        + `<div class="picked-name">${esc(new Date(day).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</div>`
-        + `<div class="day-items" data-key="p:${day}">${items.map(itemHTML).join('')}`
-        + `<div class="day-new" data-key="new"><span class="plus">${C.icon('plus', 13)}</span>${fieldHTML(day)}</div></div></div></div>`;
+        + `<div class="month-list stacked" data-key="list:${calendar.month}"><div class="dayheads">${lists}</div></div></div>`;
     }
 
     const fits = Math.max(1, C.ui.monthFits || 4);
@@ -212,14 +217,24 @@
       + `<div class="month-weeks" data-key="weeks" style="--weeks:${weeks}">${cells}</div></div>`;
   }
 
-  // The day whose list is under a small month: the one pressed, or today, or
-  // the first of a month that has neither.
+  const sameMonth = (a, b) => {
+    const [one, other] = [new Date(a), new Date(b)];
+    return one.getMonth() === other.getMonth() && one.getFullYear() === other.getFullYear();
+  };
+  const inMonth = (day) => sameMonth(day, C.state.calendar.month);
+
+  // The day a small month's list is at, and the one with a field to type in:
+  // the one pressed, or today, or the first of a month that has neither.
   function pickedIndex(calendar) {
-    const asked = calendar.days.indexOf(C.ui.calPicked);
-    if (asked >= 0) return asked;
-    const today = calendar.days.indexOf(C.state.today);
-    if (today >= 0 && new Date(C.state.today).getMonth() === new Date(calendar.month).getMonth()) return today;
-    return Math.max(0, calendar.days.indexOf(calendar.month));
+    const day = [C.ui.calPicked, C.state.today].find((one) => one != null && inMonth(one));
+    return Math.max(0, calendar.days.indexOf(day == null ? calendar.month : day));
+  }
+
+  // That day at the top of the list, or as near as the list goes.
+  function showPicked(behavior) {
+    const list = document.querySelector('.month-list');
+    const day = list && list.querySelector(`[data-dayhead="${pickedIndex(C.state.calendar)}"]`);
+    if (day) list.scrollTo({ top: list.scrollTop + day.getBoundingClientRect().top - list.getBoundingClientRect().top, behavior });
   }
 
   // The range in as few characters as say it: no year while it is this one,
@@ -282,8 +297,9 @@
       + `<div class="pane-inner">`
       + `<header class="pane-head${isMonth || calendar.scale === 'day' ? '' : ' with-hours'}" data-chrome>`
       + (isFirst && !C.sidebarDocked() ? `<button class="icon-btn" data-action="toggle-sidebar" title="Show sidebar (⌃⌘S)">${C.icon('sidebar')}</button>` : '')
-      // In a narrow pane the title is also the way to the scales and to
-      // today, which have lost their own buttons to make room for it.
+      // The title is the way to any other month or day. In a narrow pane it is
+      // also the way to the scales and to today, which have lost their own
+      // buttons to make room for it.
       + `<button class="cal-title" data-action="cal-title-menu" title="${esc(calendar.title)}"><span class="long">${esc(calendar.title)}</span>`
       + `<span class="short">${esc(compactTitle(calendar))}</span>${C.icon('chevronDown', 12)}</button>`
       + `<span class="spacer"></span>`
@@ -306,7 +322,7 @@
       + (isMonth ? monthHTML(calendar, small)
         : `<div class="cal-board${hasGrid ? ' over-grid' : ''}${small && !hasGrid ? ' stacked' : ''}" data-key="board">`
           + (hasGrid ? '<div class="cal-gutter"></div>' : '')
-          + `<div class="dayheads${count === 1 ? ' one' : ''}">${calendar.days.map(dayColumn).join('')}</div></div>`)
+          + `<div class="dayheads${count === 1 ? ' one' : ''}">${calendar.days.map((day, index) => dayColumn(day, index)).join('')}</div></div>`)
       + (!hasGrid ? '' : `<div class="cal-scroll" data-key="scroll">`
       + `<div class="cal-body" style="height:${24 * hh}px;--hh:${hh}px">`
       + `<div class="cal-gutter">${hours}</div>`
@@ -346,6 +362,7 @@
   // ---- The first look, and zoom ------------------------------------------
 
   let scrolledFor = null;
+  let listedFor = null;
   let drawnNarrow = null;
   C.afterCalendarRender = function () {
     if (C.ui.layout === 'list') return;
@@ -359,6 +376,14 @@
     }
     const isNarrow = narrow();
     if (isNarrow !== drawnNarrow) { drawnNarrow = isNarrow; C.invalidate(); }
+
+    // A month's list opens at the day that matters, and is then left alone.
+    const list = document.querySelector('.month-list');
+    if (!list) listedFor = null;
+    else if (listedFor !== list && list.clientHeight > 0) {
+      showPicked('auto');
+      listedFor = list;
+    }
 
     const scroll = document.querySelector('.cal-scroll');
     // Once per appearance: open an hour above the first block of the day, the
@@ -401,6 +426,7 @@
   C.actions['cal-today'] = () => {
     C.ui.calPicked = C.state.today;
     C.call('calendar', { today: true });
+    if (C.state.calendar.month != null && inMonth(C.state.today)) { C.render(); showPicked('smooth'); }
     const scroll = document.querySelector('.cal-scroll');
     if (scroll) {
       const top = C.minutesInto(Date.now()) / 60 * C.hourHeight() - scroll.clientHeight / 3;
@@ -414,7 +440,31 @@
     C.call('calendar', anchor == null ? { scale } : { scale, anchor });
   };
   C.actions['cal-open-day'] = (node) => C.setScale('day', Number(node.dataset.day));
-  C.actions['cal-pick'] = (node) => { C.ui.calPicked = Number(node.dataset.day); C.render(); };
+  C.actions['cal-pick'] = (node) => {
+    const day = Number(node.dataset.day);
+    // One of the days either side belongs to another month, and that is where
+    // its list is.
+    if (!inMonth(day)) return C.goToDay(day);
+    C.ui.calPicked = day;
+    C.render();
+    showPicked('smooth');
+  };
+  C.goToDay = (day) => { C.ui.calPicked = day; return C.call('calendar', { anchor: day }); };
+  // This month is today, so that going from it to a week is going to this one.
+  const goToMonth = (month) => {
+    C.ui.calPicked = null;
+    return C.call('calendar', { anchor: sameMonth(month, C.state.today) ? C.state.today : month });
+  };
+  // What the calendar is at, for a page of a month to open on: a week across
+  // the end of one is in the month today is in.
+  const here = ({ days, month }) => (month != null ? month : (days.includes(C.state.today) ? C.state.today : days[0]));
+  C.goToDate = function () {
+    const title = document.querySelector('.cal-title');
+    C.openDatePicker({ rect: title.getBoundingClientRect() }, {
+      title: 'Go to Date', day: null, month: here(C.state.calendar),
+      onChange: ({ day }) => { if (day != null) C.goToDay(day); },
+    });
+  };
   C.actions['cal-hours'] = () => {
     C.ui.hours = !C.ui.hours;
     C.render();
@@ -425,8 +475,10 @@
 
   C.actions['cal-add'] = (node) => {
     C.ui.calAdd = Number(node.dataset.day);
+    // Under a small month the field goes with the picked day.
+    if (node.closest('.month-list')) C.ui.calPicked = C.ui.calAdd;
     C.render();
-    const field = document.querySelector('.day-field');
+    const field = document.querySelector(`.day-field[data-day="${C.ui.calAdd}"]`);
     if (field) field.focus();
   };
   // Typed is meant: going elsewhere with words in the field files them, and
@@ -474,16 +526,41 @@
   };
   C.actions['cal-title-menu'] = (node) => {
     const calendar = C.state.calendar;
-    C.openMenu({ rect: node.getBoundingClientRect() }, [
-      { label: 'Go to Today', hint: '⇧⌘T', action: () => C.actions['cal-today']() },
-      calendar.scale === 'threeDay' || calendar.scale === 'week'
-        ? { label: 'Show Hours', checked: C.ui.hours || undefined, action: () => C.actions['cal-hours']() } : null,
-      C.hasGrid() ? { label: 'Zoom In', action: () => C.zoomCalendar(8) } : null,
-      C.hasGrid() ? { label: 'Zoom Out', action: () => C.zoomCalendar(-8) } : null,
-      { separator: true },
-    ].concat(calendar.scales.map((scale) => ({
+    const isMonth = calendar.month != null;
+    // What still has a button of its own is not said again here.
+    const folded = (selector) => {
+      const button = document.querySelector(`.pane.cal ${selector}`);
+      return !!button && !button.getClientRects().length;
+    };
+    const items = [
+      folded('.cal-nav .text-btn') ? { label: 'Go to Today', hint: '⇧⌘T', action: () => C.actions['cal-today']() } : null,
+      folded('.text-btn.hours') ? { label: 'Show Hours', checked: C.ui.hours || undefined, action: () => C.actions['cal-hours']() } : null,
+      folded('.zoom') ? { label: 'Zoom In', action: () => C.zoomCalendar(8) } : null,
+      folded('.zoom') ? { label: 'Zoom Out', action: () => C.zoomCalendar(-8) } : null,
+    ].concat(!folded('.segmented.scales') ? [] : [{ separator: true }], !folded('.segmented.scales') ? [] : calendar.scales.map((scale) => ({
       label: scale.title, checked: scale.id === calendar.scale, action: () => C.setScale(scale.id),
-    }))));
+    }))).filter(Boolean);
+
+    C.openMenu({ rect: node.getBoundingClientRect() }, [{
+      build: (row, close) => {
+        const shown = C.showMonth(isMonth ? calendar.month : here(calendar), isMonth ? 'months' : 'days', isMonth);
+        const within = calendar.days.length > 1 ? ' within' : ' on';
+        const draw = () => {
+          row.innerHTML = C.monthPage(shown, (ms) => {
+            if (shown.view === 'months') return isMonth && ms === calendar.month ? ' on' : '';
+            return calendar.days.includes(ms) ? within : '';
+          });
+        };
+        row.addEventListener('click', (event) => {
+          const day = event.target.closest('[data-day]');
+          const month = isMonth && event.target.closest('[data-month]');
+          if (day) { close(); C.goToDay(Number(day.dataset.day)); }
+          else if (month) { close(); goToMonth(Number(month.dataset.month)); }
+          else if (C.turnMonth(shown, event)) draw();
+        });
+        draw();
+      },
+    }].concat(items.length && !items[0].separator ? [{ separator: true }] : [], items));
   };
   C.actions['connect-calendar'] = () => C.call('connectCalendar');
 

@@ -18,6 +18,11 @@
     if (C.ui.layout === 'list') layout(C.phone() ? 'calendar' : 'split')();
     then();
   };
+  // Under the calendar's title, once that is where it is going to be.
+  C.showDate = () => {
+    const opening = C.ui.layout === 'list';
+    onCalendar(() => setTimeout(C.goToDate, opening ? 320 : 0))();
+  };
   // A new project or tag is named where it will be, in the sidebar.
   const inSidebar = (then) => () => {
     if (C.squeezed()) C.ui.sidebarOver = true;
@@ -33,6 +38,7 @@
       { label: 'New Project', icon: 'folder', run: inSidebar(act('new-project')) },
       { label: 'New Tag', icon: 'tag', run: inSidebar(act('new-tag')) },
       { label: 'Go to Today on the Calendar', icon: 'calendar', words: 'now', run: onCalendar(() => C.call('calendar', { today: true })) },
+      { label: 'Go to Date…', icon: 'calendar', words: 'jump month year calendar day', hint: '⌥⌘T', run: C.showDate },
     ];
     for (const scale of C.state.calendar.scales) {
       all.push({ label: `Calendar: ${scale.title}`, icon: 'calendar', words: 'view show', run: onCalendar(() => C.setScale(scale.id)) });

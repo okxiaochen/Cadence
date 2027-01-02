@@ -13,6 +13,14 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Go to any month.** Press the calendar's title and pick from the months of a
+  year, or from the days if you are looking at a day or a week. There is also
+  **Go to Date…** in the Calendar menu (⌥⌘T) and in ⌘K, where a day can be typed.
+  The months are in every date picker too: press the month's name.
+- **A narrow month shows the whole month.** Beside a list, or on a phone, the
+  month had only the day you pressed under it. Now everything in the month is
+  there, a day after another, and pressing a day goes to it.
+
 ## 0.24.0 — 2027-01-01
 
 - **A weekly review.** One list to go down in a few minutes: what you finished in

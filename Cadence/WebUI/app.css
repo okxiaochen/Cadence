@@ -605,36 +605,36 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 
 /* ---- Calendar ------------------------------------------------------------- */
 
+/* A button at every width: it is the way to any other month or day. */
 .cal-title {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 15px;
   font-weight: 650;
-  margin-right: 4px;
+  padding: 3px 6px;
+  margin: 0 4px 0 -6px;
+  border-radius: 7px;
 }
+.cal-title:hover { background: var(--hover); }
+.cal-title span { overflow: hidden; text-overflow: ellipsis; }
 .cal-title .short { display: none; }
 /* When the pane cannot hold the month spelled out, it is abbreviated, not
    cut off after the first number. */
 .pane.cal .pane-inner { container: calendar / inline-size; }
-/* In a wide pane the title is only a title, and as good a place to drag the
-   window by as the space beside it. */
-.cal-title { pointer-events: none; }
-.cal-title svg { display: none; flex: none; margin-left: 4px; color: var(--text-3); }
+.cal-title svg { flex: none; margin-left: 4px; color: var(--text-3); }
 .zoom { display: flex; flex: none; margin-right: 2px; }
 .text-btn.hours { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .text-btn.hours.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
 @container calendar (max-width: 740px) {
   .cal-title .long { display: none; }
   .cal-title .short { display: inline; }
-  /* Zoom is the first thing to go, and it goes into a menu on the title —
-     which is a menu from here down, so nothing is ever lost with a button. */
+  /* Zoom is the first thing to go, and it goes into the menu on the title, as
+     everything after it does, so nothing is ever lost with a button. */
   .zoom { display: none; }
-  .cal-title { pointer-events: auto; display: flex; align-items: center; flex: 0 1 auto; padding: 3px 6px; margin-left: -6px; border-radius: 7px; }
-  .cal-title:hover { background: var(--hover); }
-  .cal-title svg { display: block; }
-  .cal-title .short { overflow: hidden; text-overflow: ellipsis; }
 }
 /* With Hours beside them, the dates are what would be cut. "Today" is in the
    menu on the title, and a clock says hours by itself. */
@@ -670,7 +670,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 }
 .cal-board:not(.over-grid):not(.stacked) .dayhead + .dayhead { border-left: 1px solid var(--line); border-radius: 0; }
 .cal-board:not(.over-grid) .dayhead.today { background: color-mix(in srgb, var(--accent) 4%, transparent); }
-.dayhead.drop, .month-cell.drop, .month-picked.drop, .cal-board:not(.over-grid) .dayhead.drop {
+.dayhead.drop, .month-cell.drop, .cal-board:not(.over-grid) .dayhead.drop {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
@@ -809,7 +809,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .day-more { flex: none; display: block; height: 18px; padding: 0 5px; border-radius: 5px; font-size: 11px; text-align: left; color: var(--text-3); white-space: nowrap; }
 .day-more:hover { background: var(--hover); color: var(--text-2); }
 
-/* A small one is marks, and the day that is pressed has its list beneath. */
+/* A small one is marks, with all that is in it beneath, a day after another. */
 .month.small .month-names span { padding: 0; text-align: center; }
 .month.small .month-names { border-bottom: 0; }
 .month.small .month-weeks { flex: none; grid-template-rows: repeat(var(--weeks), 44px); overflow: visible; padding: 0 4px 6px; }
@@ -820,15 +820,12 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .marks i { width: 5px; height: 5px; border-radius: 50%; background: var(--c); }
 .marks i.event { background: none; box-shadow: inset 0 0 0 1px var(--c); }
 .marks i.done { opacity: 0.35; }
-.month-picked { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px 14px; border-top: 1px solid var(--line); }
-.picked-name { padding: 0 5px 6px; font-weight: 650; }
-.month-picked .day-item { font-size: 13px; padding: 5px; line-height: 18px; gap: 8px; }
-.month-picked .day-item .check { width: 16px; height: 16px; margin-top: 1px; }
-.month-picked .day-item .dot { margin: 6px 5px 0; }
-.month-picked .day-item .at { font-size: 12px; }
-.day-new { display: flex; align-items: center; gap: 8px; padding: 2px 5px; color: var(--text-3); }
-.day-new .plus { width: 16px; display: grid; place-items: center; }
-.day-new .day-field { flex: 1; height: 26px; padding: 0; background: none; box-shadow: none; font-size: 13px; }
+.month-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 10px 14px; border-top: 1px solid var(--line); }
+.month-list .rest { min-height: 4px; }
+.month-list .dayhead.picked:not(.today) .num { background: var(--press); }
+.day-new { display: flex; align-items: center; gap: 5px; padding: 0 5px; color: var(--text-3); }
+.day-new .plus { width: 13px; display: grid; place-items: center; }
+.day-new .day-field { flex: 1; height: 24px; padding: 0; background: none; box-shadow: none; }
 
 
 .cal-banner {
@@ -1308,6 +1305,17 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .chip-btn.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .month-head { display: flex; align-items: center; height: 26px; padding-left: 4px; }
 .month-head b { font-weight: 650; }
+.month-name { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; margin-left: -6px; border-radius: 6px; }
+.month-name:hover { background: var(--hover); }
+.month-name svg { color: var(--text-3); }
+.months { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin-top: 4px; }
+/* As tall as the days it takes the place of, so nothing under it moves. */
+.months.tall { height: 198px; grid-template-columns: repeat(3, 1fr); }
+.a-month { min-height: 32px; border-radius: 8px; text-align: center; }
+.a-month:hover { background: var(--hover); }
+.a-month.today { color: var(--accent); font-weight: 650; }
+.a-month.on, .a-month.on:hover { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.menu-build { width: 244px; padding: 3px 6px 5px; }
 .month-head .icon-btn { width: 24px; height: 24px; }
 .weekdays, .days { display: grid; grid-template-columns: repeat(7, 1fr); }
 .weekdays { margin-top: 2px; font-size: 10.5px; color: var(--text-3); text-align: center; }
@@ -1321,6 +1329,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .days .day:hover { background: var(--hover); }
 .days .day.out { color: var(--text-3); }
 .days .day.today { color: var(--accent); font-weight: 650; }
+.days .day.within { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .days .day.on, .days .day.on:hover { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .time-row {
   display: flex;
@@ -1627,17 +1636,16 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 /* `#top-edge` covers the first 12px, and a phone's buttons are taller. */
 .phone.standalone #app { --header: 60px; }
 .phone.standalone .composer { padding-bottom: 26px; }
-.phone.standalone .detail-scroll, .phone.standalone .sb-scroll, .phone.standalone .cal-scroll, .phone.standalone .month-picked, .phone.standalone .cal-board.stacked { padding-bottom: 34px; }
+.phone.standalone .detail-scroll, .phone.standalone .sb-scroll, .phone.standalone .cal-scroll, .phone.standalone .month-list, .phone.standalone .cal-board.stacked { padding-bottom: 34px; }
 
 .phone .month.small .month-weeks { grid-template-rows: repeat(var(--weeks), 48px); }
-.phone .month-picked .day-item, .phone .stacked .day-item, .phone .over-grid .day-item { font-size: 16px; line-height: 21px; padding: 8px 5px; gap: 11px; }
-.phone .month-picked .check, .phone .stacked .day-item .check, .phone .over-grid .day-item .check { width: 20px; height: 20px; margin-top: 0.5px; }
-.phone .month-picked .at, .phone .stacked .day-item .at { font-size: 14px; line-height: 21px; }
-.phone .month-picked .dot, .phone .stacked .day-item .dot { margin: 7.5px 7px 0; }
+.phone .stacked .day-item, .phone .over-grid .day-item { font-size: 16px; line-height: 21px; padding: 8px 5px; gap: 11px; }
+.phone .stacked .day-item .check, .phone .over-grid .day-item .check { width: 20px; height: 20px; margin-top: 0.5px; }
+.phone .stacked .day-item .at { font-size: 14px; line-height: 21px; }
+.phone .stacked .day-item .dot { margin: 7.5px 7px 0; }
 .phone .day-new { padding: 4px 5px; gap: 11px; }
 .phone .day-new .plus { width: 20px; }
 .phone .day-field { height: 36px; font-size: 16px; }
-.phone .picked-name { font-size: 15px; }
 .phone .dayhead .dow { font-size: 12.5px; }
 .phone .cal-banner { font-size: 13.5px; }
 
@@ -1669,6 +1677,10 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .phone .date-picker { width: min(330px, calc(100vw - 16px)); }
 .phone .chip-btn { height: 34px; font-size: 14px; }
 .phone .month-head { height: 38px; }
+.phone .month-name { height: 36px; }
+.phone .a-month { min-height: 42px; }
+.phone .months.tall { height: 246px; }
+.phone .menu-build { width: 290px; }
 .phone .month-head .icon-btn { width: 38px; height: 36px; }
 .phone .weekdays { font-size: 12.5px; }
 .phone .days .day, .phone .weekday-row button, .phone .month-days button { height: 38px; }

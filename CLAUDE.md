@@ -133,6 +133,12 @@ themselves: that fills it with things nobody decided.
 - A task that repeats shows its one and only. The ones to come are not rows, and
   drawing what cannot be ticked or moved would say that they were.
 - `C.hasGrid()` is the one place that says whether there are hours on screen.
+- In a narrow pane a month is marks with **all** of its days listed under it. It
+  was the pressed day's list alone, and the user's word for that was slow. A press
+  on a day scrolls to it, and that day is the one with a field.
+- The title is how to get anywhere far (`C.monthPage`, shared with the date
+  picker), and in a narrow pane it also holds the buttons that did not fit, and
+  only those (`folded`).
 
 ## Visual language
 
