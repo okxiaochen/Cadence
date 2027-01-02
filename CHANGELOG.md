@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.24.0 — 2027-01-01
+
 - **A weekly review.** One list to go down in a few minutes: what you finished in
   the last seven days and the time you recorded, by project; what is past due and
   what has stalled, each with its answers on the row (today, Monday, another day,
