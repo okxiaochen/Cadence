@@ -634,25 +634,122 @@ enum TodoRepository {
             clauses.append("status NOT IN ('done', 'cancelled')")
         }
 
-        let search = query.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !search.isEmpty {
-            // The timeline is searched too: "blocked on the API" is exactly the
-            // sort of sentence you go looking for weeks later, and it lives in
-            // a progress entry rather than in the notes.
-            clauses.append("""
-                (title LIKE :search OR notes LIKE :search
-                 OR EXISTS (
-                   SELECT 1 FROM progress_entry p
-                   WHERE p.taskID = task.id AND p.note LIKE :search
-                 ))
-                """)
-            args["search"] = "%\(search)%"
+        for (index, word) in searchWords(query.searchText).enumerated() {
+            clauses.append(searchClause("word\(index)"))
+            args["word\(index)"] = likePattern(word)
         }
 
         return Predicate(
             sql: clauses.map { "(\($0))" }.joined(separator: " AND "),
             arguments: StatementArguments(args)
         )
+    }
+
+    // MARK: - Search
+
+    /// A task that was looked for, and enough about it to tell it from the
+    /// others that came back.
+    struct SearchHit: Hashable {
+        var todo: Todo
+        var project: Project?
+        var parentTitle: String?
+        /// The line that has the word, when the title does not.
+        var excerpt: String?
+    }
+
+    /// Everything that has every one of these words, finished or not.
+    ///
+    /// What is still open comes first, then what has the words in its title,
+    /// then what was touched last. `LIKE` rather than a full-text index: that
+    /// splits on spaces, and finds nothing in the middle of a sentence written
+    /// in a language that has none.
+    static func search(_ db: Database, _ text: String, limit: Int) throws -> [SearchHit] {
+        let words = searchWords(text)
+        guard !words.isEmpty else { return [] }
+        var args: [String: (any DatabaseValueConvertible)?] = ["limit": limit]
+        for (index, word) in words.enumerated() { args["word\(index)"] = likePattern(word) }
+        let names = words.indices.map { "word\($0)" }
+        let todos = try Todo.fetchAll(db, sql: """
+            SELECT * FROM task
+            WHERE \(names.map(searchClause).joined(separator: " AND "))
+            ORDER BY status IN ('done', 'cancelled'),
+              NOT (\(names.map { "title LIKE :\($0) ESCAPE '\\'" }.joined(separator: " AND "))),
+              COALESCE(completedAt, updatedAt) DESC, id
+            LIMIT :limit
+            """, arguments: StatementArguments(args))
+
+        let parents = Dictionary(
+            uniqueKeysWithValues: try fetch(db, ids: Set(todos.compactMap(\.parentID))).map { ($0.id, $0.title) }
+        )
+        let projects = Dictionary(
+            uniqueKeysWithValues: try Project.fetchAll(db, sql: "SELECT * FROM project").map { ($0.id, $0) }
+        )
+        return try todos.map { todo in
+            SearchHit(
+                todo: todo,
+                project: todo.projectID.flatMap { projects[$0] },
+                parentTitle: todo.parentID.flatMap { parents[$0] },
+                excerpt: try excerpt(db, todo, words)
+            )
+        }
+    }
+
+    private static func excerpt(_ db: Database, _ todo: Todo, _ words: [String]) throws -> String? {
+        for word in words where todo.title.range(of: word, options: .caseInsensitive) == nil {
+            if let line = line(of: todo.notes, having: word) { return line }
+            let note = try String.fetchOne(db, sql: """
+                SELECT note FROM progress_entry
+                WHERE taskID = ? AND note LIKE ? ESCAPE '\\' ORDER BY startedAt DESC LIMIT 1
+                """, arguments: [todo.id, likePattern(word)])
+            if let line = note.flatMap({ line(of: $0, having: word) }) { return line }
+        }
+        return nil
+    }
+
+    /// The line with the word in it, begun near enough to the word that it is
+    /// still on screen when the rest has been cut off.
+    private static func line(of text: String, having word: String) -> String? {
+        for line in text.split(whereSeparator: \.isNewline) {
+            guard let found = line.range(of: word, options: .caseInsensitive) else { continue }
+            let lead = line.distance(from: line.startIndex, to: found.lowerBound)
+            let from = lead > 28 ? line.index(found.lowerBound, offsetBy: -18) : line.startIndex
+            let cut = line[from...].prefix(160).trimmingCharacters(in: .whitespaces)
+            return (lead > 28 ? "…" : "") + cut
+        }
+        return nil
+    }
+
+    private static func searchWords(_ text: String) -> [String] {
+        text.split(whereSeparator: \.isWhitespace).prefix(8).map(String.init)
+    }
+
+    /// One word, anywhere a task says something. The timeline too: "blocked on
+    /// the API" is exactly the sort of sentence you go looking for weeks later,
+    /// and it lives in a progress entry rather than in the notes. And the names
+    /// of its project and tags, as they are typed: `#deep` is only the tag.
+    private static func searchClause(_ name: String) -> String {
+        """
+        (task.title LIKE :\(name) ESCAPE '\\' OR task.notes LIKE :\(name) ESCAPE '\\'
+         OR EXISTS (
+           SELECT 1 FROM progress_entry sp WHERE sp.taskID = task.id AND sp.note LIKE :\(name) ESCAPE '\\'
+         )
+         OR EXISTS (
+           SELECT 1 FROM project sj WHERE sj.id = task.projectID AND '@' || sj.name LIKE :\(name) ESCAPE '\\'
+         )
+         OR EXISTS (
+           SELECT 1 FROM task_tag st JOIN tag sg ON sg.id = st.tagID
+           WHERE st.taskID = task.id AND '#' || sg.name LIKE :\(name) ESCAPE '\\'
+         ))
+        """
+    }
+
+    /// `%` and `_` mean something to `LIKE` and nothing to the person typing.
+    private static func likePattern(_ word: String) -> String {
+        let plain = word
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%")
+            .replacingOccurrences(of: "_", with: "\\_")
+        return "%\(plain)%"
     }
 
     // MARK: - Helpers

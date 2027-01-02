@@ -51,6 +51,9 @@ if (C.remote) {
   } catch (_) { /* private browsing, or nothing kept yet */ }
 }
 
+// Whether the keyboard is an Apple one.
+C.mac = C.inApp || /Mac|iPhone|iPad/.test(navigator.platform || '');
+
 // Opened from a Home Screen icon rather than in a browser's tab. Said on the
 // root before anything is drawn: the status bar's edge is decided early, and
 // not looked at again once the page has been touched (`#top-edge`, app.css).
@@ -338,7 +341,9 @@ function morphNode(live, fresh) {
   if (tag === 'INPUT' || tag === 'TEXTAREA') {
     // The attribute is the model's value; the property is what is on screen.
     // While somebody is typing, what is on screen wins.
-    if (document.activeElement !== live) {
+    // And a field that is given no value has none of the model's to go back
+    // to: what is in it is half a thought somebody has looked away from.
+    if (document.activeElement !== live && (tag !== 'INPUT' || fresh.hasAttribute('value'))) {
       const value = tag === 'INPUT' ? (fresh.getAttribute('value') || '') : fresh.textContent;
       if (live.value !== value) live.value = value;
     }
@@ -488,6 +493,7 @@ C.toast = function (message) {
 const paths = {
   sidebar: '<rect x="2" y="3" width="12" height="10" rx="2.2"/><path d="M6 3v10"/>',
   list: '<path d="M5.5 4.5h8M5.5 8h8M5.5 11.5h8"/><path d="M2.6 4.5h.01M2.6 8h.01M2.6 11.5h.01" stroke-width="1.9"/>',
+  search: '<circle cx="7" cy="7" r="4.4"/><path d="M10.3 10.3 13.6 13.6"/>',
   split: '<rect x="2" y="3" width="12" height="10" rx="2.2"/><path d="M8 3v10"/>',
   calendar: '<rect x="2" y="3" width="12" height="10.5" rx="2.2"/><path d="M2 6.5h12M5.3 1.8v2.4M10.7 1.8v2.4"/>',
   chevronLeft: '<path d="M9.8 3.5 5.5 8l4.3 4.5"/>',

@@ -363,6 +363,8 @@
     if (name === 'addSubtask') {
       const id = selection.length === 1 ? selection[0] : (C.state.detail && C.state.detail.id);
       if (id) C.addSubtask(id);
+    } else if (name === 'search') {
+      C.openPalette();
     }
   };
 

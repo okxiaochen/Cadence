@@ -537,6 +537,14 @@ DOM by `data-key`, which is what keeps a focused field, a scroll position and
 a running transition alive across a redraw. Every colour is a variable at the
 top of `app.css`; that is the whole theming story.
 
+**⌘K** (`palette.js`) is one field for tasks, lists and commands. Tasks are
+looked for in Swift (`TodoRepository.search`, the same words as
+`cadence task list --search`), because the page only has the list on screen; it
+is `LIKE` and not a full-text index, which finds nothing in the middle of a
+Chinese sentence. What is being looked for is never part of `state()`, which goes
+to everybody watching. Something new that can be done from a menu belongs in its
+`commands()` as well.
+
 ### Working on it
 
 ```sh
@@ -726,6 +734,11 @@ and **not** whether Safari on an iPad lets the page have it.
   back before it places anything, and steps other nodes behind a node that
   holds the caret instead of moving that node. Give siblings that come and go
   a `data-key`.
+- **A field with no `value` in its HTML is the person's.** `morph` put every
+  field that had lost the caret back to what the model said, and for the
+  composer, a new subtask and the note on a timer that was nothing: half a
+  sentence went with the first click elsewhere. They are left alone now, so
+  whoever files one has to empty it.
 - **In `app.css` a base rule goes above the container query that overrides
   it.** Same specificity, so the later one wins, and twice in one evening a
   base rule written under its `@container` block switched the override off:

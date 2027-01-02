@@ -2,7 +2,7 @@
 
 (function () {
   const esc = C.esc;
-  const smartIcons = { today: 'star', upcoming: 'upcoming', anytime: 'tray', stalled: 'hourglass', logbook: 'done' };
+  const smartIcons = C.smartIcons = { today: 'star', upcoming: 'upcoming', anytime: 'tray', stalled: 'hourglass', logbook: 'done' };
 
   function item({ key, glyph, color, name, count, on, drop, extra = '' }) {
     return `<div class="sb-item${on ? ' on' : ''}${drop ? ' drop' : ''}" data-key="${esc(key)}" `
@@ -96,6 +96,7 @@
 
     return `<aside class="sidebar" data-key="sidebar">`
       + `<div class="sb-head" data-chrome>`
+      + `<button class="icon-btn" data-action="search" title="Search (⌘K)">${C.icon('search')}</button>`
       + `<button class="icon-btn" data-action="toggle-sidebar" title="Hide sidebar (⌃⌘S)">${C.icon('sidebar')}</button>`
       + `</div>`
       + `<nav class="sb-scroll">`
@@ -118,6 +119,11 @@
   C.actions['pick-list'] = (node) => {
     if (C.ui.sidebarOver) { C.ui.sidebarOver = false; C.invalidate(); }
     if (node.dataset.list !== C.state.query.selection) C.call('setSelection', { key: node.dataset.list });
+  };
+
+  C.actions.search = () => {
+    if (C.ui.sidebarOver) { C.ui.sidebarOver = false; C.render(); }
+    C.openPalette();
   };
 
   C.actions['toggle-sidebar'] = () => {

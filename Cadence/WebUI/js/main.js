@@ -254,6 +254,15 @@
   document.addEventListener('keydown', (event) => {
     const target = event.target;
     const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+    // From anywhere, a field included: it is how somebody gets from what they
+    // are writing to something else. ⌘ alone on a Mac, where ⌃K and ⌃F are
+    // what a text field edits itself with.
+    if ((C.mac ? event.metaKey && !event.ctrlKey : event.ctrlKey) && !event.shiftKey && !event.altKey
+      && ['k', 'f'].includes(event.key.toLowerCase()) && !C.dragging) {
+      event.preventDefault();
+      C.openPalette();
+      return;
+    }
     if (typing) return fieldKey(target, event);
     if (C.menuOpen() || C.dragging) return;
 

@@ -140,6 +140,9 @@ will land, and when, before you let go.
 
 <img alt="A task being dragged from the list onto Thursday, marked 12:00 – 12:45 PM" src="docs/images/drag.png">
 
+**⌘K finds anything.** A few letters of a task, its notes or what you logged on it,
+finished ones included; or the name of a list, or of something to do.
+
 ## Install
 
 Download `Cadence-macOS.zip` from [Releases](../../releases), unzip, and drag

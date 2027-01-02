@@ -1218,6 +1218,112 @@ check('⇧⌘S opens the task with the caret on a new subtask, and from a subtas
   }
 });
 
+check('what has been half typed is still there after looking away from it', async () => {
+  const subject = task(await state(), 'Book the dentist');
+  await openDetail(subject.id);
+  try {
+    for (const role of ['log', 'sub-add', 'composer']) await page.fill(`[data-role="${role}"]`, `half a ${role}`);
+    await page.evaluate(() => document.activeElement.blur());
+    const before = await state();
+    await call('setStatus', { ids: [subject.id], status: 'doing' });
+    await changed(before, 'something else changing meanwhile');
+    for (const role of ['log', 'sub-add', 'composer']) expect(await page.inputValue(`[data-role="${role}"]`), `half a ${role}`, 'what was typed');
+    await undo();
+  } finally {
+    for (const role of ['log', 'sub-add', 'composer']) await page.fill(`[data-role="${role}"]`, '');
+    await page.evaluate(() => document.activeElement.blur());
+    await closeDetail();
+  }
+});
+
+check('⌘K finds a task from a few letters, goes to a list, and does what it is told', async () => {
+  const s = await state();
+  const subject = task(s, 'Book the dentist');
+  const field = '.palette input';
+  const hot = () => page.evaluate(() => { const node = document.querySelector('.pal-item.hot .name'); return node && node.textContent; });
+  const names = (title) => page.evaluate((t) => Array.from(document.querySelectorAll(`.pal-results [aria-label="${t}"] .name`)).map((node) => node.textContent), title);
+  const shut = async (what) => ok(await page.locator('.palette').count() === 0, what);
+  try {
+    await page.keyboard.press('Meta+k');
+    await page.waitForSelector(field);
+    expect(await names('Go to'), ['Today', 'Upcoming', 'Anytime', 'Stalled', 'Logbook'], 'what is offered before anything is typed');
+
+    // Typed and entered without a pause: the return waits for its own answer.
+    await page.keyboard.type('dent');
+    await page.keyboard.press('Enter');
+    await until((now) => now.detail && now.detail.id === subject.id, 'the task found');
+    await shut('it stayed up after a choice');
+    await closeDetail();
+
+    // From a field, and back to it.
+    await page.click('[data-role="composer"]');
+    await page.keyboard.type('half a thought');
+    await page.keyboard.press('Meta+f');
+    await page.waitForSelector(field);
+    await page.keyboard.type('no such thing');
+    await page.waitForSelector('.pal-none');
+    await page.keyboard.press('Escape');
+    await shut('Escape left it up');
+    expect(await page.evaluate(() => [document.activeElement.dataset.role, document.activeElement.value]), ['composer', 'half a thought'], 'where the caret went back to');
+    await page.keyboard.press('Meta+a');
+    await page.keyboard.press('Backspace');
+    await page.evaluate(() => document.activeElement.blur());
+
+    // A list, and the arrows.
+    await page.click('.sidebar [data-action="search"]');
+    await page.waitForSelector(field);
+    await page.keyboard.press('ArrowDown');
+    expect(await hot(), 'Upcoming', 'one down');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    ok(await hot() !== 'Today', 'up from the first did not go round to the last');
+    await page.keyboard.type('anyt');
+    expect(await hot(), 'Anytime', 'what is meant after typing');
+    await page.keyboard.press('Enter');
+    await until((now) => now.query.selection === 'smart.anytime', 'the list gone to');
+
+    // Something to do.
+    await page.keyboard.press('Meta+k');
+    await page.waitForSelector(field);
+    await page.keyboard.type('only list');
+    expect(await hot(), 'Show Only the List', 'the command');
+    await page.keyboard.press('Enter');
+    await until((now) => now.ui.layout === 'list', 'the layout asked for');
+
+    // Return while a word is being composed is the input method's.
+    await page.keyboard.press('Meta+k');
+    await page.waitForSelector(field);
+    await page.keyboard.type('dentist');
+    await page.evaluate(() => document.querySelector('.palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })));
+    ok(await page.locator('.palette').count() === 1, 'it took a return meant for the input method');
+    await page.mouse.click(10, 500);
+    await shut('a press elsewhere left it up');
+
+    // On a phone: as wide as it, and everything in it.
+    await page.setViewportSize({ width: 390, height: 720 });
+    await page.waitForTimeout(350);
+    await page.click('.pane.list [data-action="toggle-sidebar"]');
+    await page.waitForTimeout(350);
+    await page.click('.sidebar [data-action="search"]');
+    await page.waitForSelector(field);
+    await page.keyboard.type('the');
+    await page.waitForFunction(() => document.querySelector('.pal-results [aria-label="Tasks"]'));
+    const wide = await box('.palette');
+    ok(wide.x >= 0 && wide.x + wide.width <= 390 && wide.width > 360, `its width on a phone: ${JSON.stringify(wide)}`);
+    expect(await page.evaluate(() => Array.from(document.querySelectorAll('.pal-item > *')).filter((node) => node.getBoundingClientRect().right > 383).length), 0, 'cut off on a phone');
+    await page.keyboard.press('Escape');
+  } finally {
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ ...WINDOW });
+    await call('setLayout', { value: 'split' });
+    await call('setSelection', { key: 'smart.today' });
+    await closeDetail();
+    await call('select', { ids: [] });
+    await until((now) => now.ui.layout === 'split' && now.query.selection === 'smart.today' && !now.detail, 'the window as it was');
+    await page.waitForTimeout(400);
+  }
+});
+
 check('the page takes the system\'s accent colour and its clock', async () => {
   const s = await state();
   ok(/^#[0-9A-F]{6}$/.test(s.prefs.accent), `the accent arrived as ${s.prefs.accent}`);

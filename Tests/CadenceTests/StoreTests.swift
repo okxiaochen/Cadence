@@ -470,6 +470,63 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(try fetch(query).map(\.todo.title).sorted(), ["Buy milk", "Unrelated"])
     }
 
+    private func find(_ text: String, limit: Int = 50) throws -> [TodoRepository.SearchHit] {
+        try database.writer.read { db in try TodoRepository.search(db, text, limit: limit) }
+    }
+
+    func testEveryWordHasToBeThereAndNotAllInOnePlace() throws {
+        let project = Project(name: "Website")
+        var inProject = Todo(title: "Write the pricing page", status: .todo)
+        inProject.notes = "First line\nAsk Robin about the numbers before this goes anywhere"
+        inProject.projectID = project.id
+        try database.writer.write { db in
+            try project.insert(db)
+            try TodoRepository.insert(db, inProject)
+            let tag = try CatalogRepository.findOrCreateTag(db, named: "deep")
+            try TodoRepository.setTags(db, taskID: inProject.id, tagIDs: [tag.id])
+        }
+        try insert("Write to the landlord")
+
+        XCTAssertEqual(try find("write").count, 2)
+        XCTAssertEqual(try find("PRICING robin").map(\.todo.title), ["Write the pricing page"])
+        XCTAssertEqual(try find("write website").first?.project?.name, "Website")
+        XCTAssertEqual(try find("#deep @web").count, 1)
+        XCTAssertEqual(try find("pricing landlord").count, 0)
+        XCTAssertEqual(try find("   ").count, 0)
+        XCTAssertEqual(try find("robin").first?.excerpt, "Ask Robin about the numbers before this goes anywhere")
+        XCTAssertNil(try find("pricing").first?.excerpt, "the title has it already")
+    }
+
+    func testWhatIsFoundIsOpenFirstAndThenByTitle() throws {
+        try insert("Milk run", status: .done)
+        var noted = Todo(title: "Shopping", status: .todo)
+        noted.notes = "milk"
+        try database.writer.write { db in try TodoRepository.insert(db, noted) }
+        try insert("Buy milk")
+        XCTAssertEqual(try find("milk").map(\.todo.title), ["Buy milk", "Shopping", "Milk run"])
+        XCTAssertEqual(try find("milk", limit: 2).count, 2)
+    }
+
+    func testSearchReadsChineseAndTakesPunctuationAsTyped() throws {
+        try insert("整理季度报告的数据")
+        try insert("Cut costs by 50%")
+        try insert("Cut costs by 500")
+        try insert("rename user_id")
+        try insert("rename userXid")
+        XCTAssertEqual(try find("季度报告").count, 1)
+        XCTAssertEqual(try find("50%").map(\.todo.title), ["Cut costs by 50%"])
+        XCTAssertEqual(try find("user_id").map(\.todo.title), ["rename user_id"])
+        XCTAssertEqual(try find("\\").count, 0)
+    }
+
+    func testAStepIsFoundWithTheTaskItIsPartOf() throws {
+        let parent = try insert("Move house")
+        var step = Todo(title: "Book the van", status: .todo)
+        step.parentID = parent.id
+        try database.writer.write { db in try TodoRepository.insert(db, step) }
+        XCTAssertEqual(try find("van").first?.parentTitle, "Move house")
+    }
+
     func testTagsAreCaseInsensitiveAndReused() throws {
         try database.writer.write { db in
             let first = try CatalogRepository.findOrCreateTag(db, named: "Deep")

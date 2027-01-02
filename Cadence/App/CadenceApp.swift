@@ -27,6 +27,12 @@ struct CadenceApp: App {
     /// window without routing through a view.
     @Environment(\.openWindow) private var openWindow
 
+    /// The page's to draw: it has the field, the lists and what can be done.
+    private func search() {
+        NSApp.activate(ignoringOtherApps: true)
+        NotificationCenter.default.post(name: .webCommand, object: "search")
+    }
+
     private func openReportWindow() {
         NSApp.activate(ignoringOtherApps: true)
         openWindow(id: "report")
@@ -191,6 +197,15 @@ struct CadenceApp: App {
 
             Button("Quick Capture") { quickCapture.show() }
                 .keyboardShortcut(.space, modifiers: .option)
+        }
+
+        // Where Find is in every other Mac app, and with the key it has there
+        // as well as the one that is asked for by name.
+        CommandGroup(after: .textEditing) {
+            Button("Search…") { search() }
+                .keyboardShortcut("k", modifiers: .command)
+            Button("Find…") { search() }
+                .keyboardShortcut("f", modifiers: .command)
         }
 
         CommandGroup(before: .toolbar) {

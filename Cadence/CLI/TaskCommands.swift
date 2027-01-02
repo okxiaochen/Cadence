@@ -198,7 +198,7 @@ enum TaskCommands {
                         choices: SmartList.allCases.map(\.rawValue), default: "today"),
                 .option("project", "name", "Everything in this project."),
                 .option("tag", "name", "Everything with this tag."),
-                .option("search", "text", "Only tasks whose title or notes contain this."),
+                .option("search", "text", "Only tasks with every one of these words in the title, the notes, the log, the project or a tag."),
                 .option("group", "by", "Group the results.",
                         choices: TodoGrouping.allCases.map(\.rawValue)),
                 .option("sort", "by", "Order within each group.", choices: TodoSort.allCases.map(\.rawValue), default: "manual"),

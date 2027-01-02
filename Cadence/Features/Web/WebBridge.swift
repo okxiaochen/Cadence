@@ -43,6 +43,9 @@ extension Notification.Name {
     /// command's name: the menu bar says what was asked for, and the page —
     /// which knows what is selected, focused and open — decides what that is.
     static let webCommand = Notification.Name("dev.xiaochen.Cadence.webCommand")
+    /// The other way about: the page asks for a window it cannot open. The
+    /// object is the window's name.
+    static let openFromPage = Notification.Name("dev.xiaochen.Cadence.openFromPage")
 }
 
 /// Everything the page knows and everything it can do.
@@ -561,6 +564,9 @@ final class WebBridge {
         case "state":
             return ["version": version]
 
+        case "search":
+            return try search(try a.string("text"))
+
         // Which list, and how it is arranged
         case "setSelection":
             guard let selection = SidebarSelection(storageKey: try a.string("key")) else {
@@ -853,6 +859,36 @@ final class WebBridge {
 
     /// Read fresh rather than taken from the page, which only ever holds the
     /// fields it draws.
+    /// Not part of `state()`: what one person is looking for is nobody else's
+    /// business, and the state is sent to everything that is watching.
+    private func search(_ text: String) throws -> [String: Any] {
+        let limit = 30
+        let now = Date()
+        let hits = try model.database.writer.read { db in
+            try TodoRepository.search(db, text, limit: limit + 1)
+        }
+        return [
+            "more": hits.count > limit,
+            "tasks": hits.prefix(limit).map { hit in
+                let todo = hit.todo
+                var out: [String: Any] = [
+                    "id": todo.id,
+                    "title": todo.title,
+                    "status": todo.status.rawValue,
+                    "closed": todo.status.isTerminal,
+                ]
+                if let project = hit.project { out["project"] = ["name": project.name, "color": project.colorHex] }
+                if let parent = hit.parentTitle { out["parent"] = parent }
+                if let excerpt = hit.excerpt { out["excerpt"] = excerpt }
+                if let day = todo.status.isTerminal ? todo.completedAt : todo.dueAt {
+                    let label = Format.due(day, now: now)
+                    out["day"] = ["text": label.text, "tone": todo.status.isTerminal ? "neutral" : tone(label.tone)]
+                }
+                return out
+            },
+        ]
+    }
+
     private func todo(_ id: String) throws -> Todo? {
         try model.database.writer.read { db in try TodoRepository.fetch(db, id: id) }
     }

@@ -12,6 +12,8 @@ struct WebRootView: View {
     @Environment(NotificationService.self) private var notifications
     @Environment(WebSharing.self) private var sharing
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         @Bindable var model = model
@@ -35,6 +37,13 @@ struct WebRootView: View {
                 model.scheduleRemindersSync()
             }
             .onChange(of: undoManager) { _, newValue in model.undoManager = newValue }
+            .onReceive(NotificationCenter.default.publisher(for: .openFromPage)) { note in
+                switch note.object as? String {
+                case "report": openWindow(id: "report")
+                case "settings": openSettings()
+                default: break
+                }
+            }
             .task(id: model.agendaItems) {
                 await notifications.reschedule(from: model.agendaItems)
             }
@@ -218,6 +227,9 @@ final class WebHost: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDele
         case "window.regions":
             webView.dragRegions = WebHost.rects(args["drag"])
             webView.solidRegions = WebHost.rects(args["solid"])
+            return (WebReply.make(result: NSNull()), nil)
+        case "window.open":
+            NotificationCenter.default.post(name: .openFromPage, object: args["name"] as? String)
             return (WebReply.make(result: NSNull()), nil)
         default:
             break
