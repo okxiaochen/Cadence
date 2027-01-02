@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.27.0 — 2027-01-02
+
 - **Notifications on your iPhone and iPad**, if you use a server on the internet.
   Five minutes before anything with a time, and when it starts, whether or not a Mac
   is on. Update the server, open Cadence from the Home Screen, and turn on
