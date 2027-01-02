@@ -1038,6 +1038,11 @@ installed app: made-up tasks, a bundle id of their own, a solid background so
 no blur of the desktop gets published. Retake them after a change to how the
 window looks, on a Retina display that is awake.
 
+**The demo at the top is `scripts/promo.sh`**, in both languages, in half a minute
+once it is built. It photographs the real page a frame at a time, stepping the
+animations itself. The README says what is acted in it: the commands are run, and no
+model is asked. `README.md` and `README.zh-CN.md` are changed together.
+
 `ai-*.png` are the exception: one conversation, put together by hand. The first is the
 real Allow page (registered as Claude with claude.ai's own callback, so that it says
 where the answer goes), the calls in the second were really made through `cadence mcp`,
