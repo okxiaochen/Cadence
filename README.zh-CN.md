@@ -23,7 +23,7 @@ app 里没有内置 AI，也不用注册账号。免费，开源。
 - **重复任务**：`every weekday`、`every 2 weeks on monday`、`every month on the 1st`。
 - **计时和每周回顾**：看看时间花在哪，拖下来的事逐条决定怎么办。
 - **菜单栏**：点一下就能看今天、某个项目或某个标签。
-- **iPad 和手机**：用浏览器打开同一个 Cadence，不用密码。
+- **iPad 和手机**：用浏览器打开同一个 Cadence，不用密码。用了自己的服务器，还能收到[通知](docs/server.md#notifications)。
 - **数据是你的**：任务存在你 Mac 上的一个文件里。要不要用服务器由你定，服务器也是你自己的。
 
 <picture>

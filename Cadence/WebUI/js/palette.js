@@ -59,6 +59,9 @@
       { label: 'Undo', hint: '⌘Z', run: () => C.call('undo') },
       { label: 'Redo', hint: '⇧⌘Z', run: () => C.call('redo') },
     );
+    if (C.notifications()) {
+      all.push({ label: C.notifications() === 'on' ? 'Turn Off Notifications Here' : 'Turn On Notifications Here', icon: 'bell', words: 'remind alert push', run: act('notifications') });
+    }
     if (C.inApp) {
       all.push(
         { label: 'Time Report', icon: 'clock', words: 'tracked hours', hint: '⇧⌘R', run: inWindow('report') },

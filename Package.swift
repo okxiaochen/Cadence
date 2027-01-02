@@ -32,6 +32,7 @@ let package = Package(
                 "Features/Web/AgentAccess.swift",
                 "Features/Web/DeviceLedger.swift",
                 "Features/Web/LocalAddresses.swift",
+                "Features/Web/PushAccess.swift",
                 "Features/Web/WebAssets.swift",
                 "Features/Web/WebBridge.swift",
                 "Features/Web/WebServer.swift",

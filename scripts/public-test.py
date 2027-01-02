@@ -86,7 +86,7 @@ def docker(*a):
 
 def strangers():
     for method, path in [("GET", "/api/state"), ("GET", "/api/version"), ("GET", "/api/sync?after=0"), ("POST", "/api/sync"),
-                         ("POST", "/api/call"), ("POST", "/api/handoff"), ("POST", "/api/calendar"), ("GET", "/api/devices"), ("POST", "/api/devices/add"), ("POST", "/api/devices/remove"), ("GET", "/js/core.js"), ("GET", "/app.css"),
+                         ("POST", "/api/call"), ("POST", "/api/handoff"), ("POST", "/api/calendar"), ("GET", "/api/devices"), ("POST", "/api/devices/add"), ("POST", "/api/devices/remove"), ("GET", "/api/push"), ("POST", "/api/push"), ("POST", "/api/push/off"), ("GET", "/js/core.js"), ("GET", "/app.css"),
                          ("GET", "/debug/sharing"), ("POST", "/debug/pair"), ("GET", "/../../etc/passwd"), ("GET", "/devices.json")]:
         status, _, body = ask(method, path, {} if method == "POST" else None)
         # Fly tidies `..` away before asking, and answers for itself.
@@ -262,7 +262,7 @@ try:
     check("it may write at length", not wrong or "too much" in text, text[:200])
     status, _, body = ask("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, Authorization=ai, Origin="https://evil.example")
     check("but not for a page elsewhere", status == 403)
-    for method, path in [("GET", "/api/state"), ("GET", "/api/devices"), ("POST", "/api/devices/add"), ("POST", "/api/sync"), ("POST", "/api/call"), ("POST", "/api/calendar"), ("POST", "/api/handoff"), ("POST", "/oauth/answer")]:
+    for method, path in [("GET", "/api/state"), ("GET", "/api/devices"), ("POST", "/api/devices/add"), ("POST", "/api/sync"), ("POST", "/api/call"), ("POST", "/api/calendar"), ("POST", "/api/handoff"), ("GET", "/api/push"), ("POST", "/oauth/answer")]:
         seen = [ask(method, path, {} if method == "POST" else None, **{how: value})[0]
                 for how, value in (("Authorization", ai), ("Cookie", f"cadence_device={keys['access_token']}"))]
         check(f"its token opens nothing else ({path})", seen == [401, 401], seen)

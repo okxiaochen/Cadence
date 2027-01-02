@@ -13,6 +13,12 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+- **Notifications on your iPhone and iPad**, if you use a server on the internet.
+  Five minutes before anything with a time, and when it starts, whether or not a Mac
+  is on. Update the server, open Cadence from the Home Screen, and turn on
+  Notifications at the bottom of the sidebar. Each device has its own switch, and
+  they are off until you do. Needs iOS 16.4.
+
 ## 0.26.0 — 2027-01-01
 
 - **A task opens in a card beside it.** It used to open in a panel that took its

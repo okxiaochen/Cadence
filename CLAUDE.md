@@ -901,6 +901,7 @@ scripts/server-dev.sh test       # every page check, against it
 scripts/sync-test.py             # the scratch app and that server, connection cut
 scripts/public-test.py           # what a stranger on the internet gets, from the Fly image
 scripts/mcp-test.sh              # an AI let in, by the real clients and a real browser
+scripts/push-test.sh             # a phone told when something starts
 ```
 
 Traps:
@@ -984,6 +985,27 @@ about anybody's server.
 
 `scripts/widget-test.sh` runs the script in a stand-in written from Scripting's
 documentation. It does not know what iOS makes of the layout; only a phone does.
+
+### Notifications on a device
+
+`PushAccess`, `WebUI/sw.js`, `WebUI/js/notify.js`: what `NotificationService` says on a
+Mac, sent by a server. Only with an `--address`, because a browser wants HTTPS, and on
+iOS only from the Home Screen icon.
+
+- **Nothing is scheduled.** Every five seconds it looks at what came due since the last
+  look, so a task that was moved needs nothing taken back. What was said is kept in
+  `devices.json`, so that starting again does not say it twice.
+- The address a device gives belongs to the device and goes with it. It is only ever
+  posted to if it is a browser maker's (`isPushService`): a page chooses it.
+- It is posted with the `curl` in the image. `URLSession` on Linux needs `libcurl`, which
+  is not inside the binary, and `cadence` then did not start at all without it. **Do not
+  import `FoundationNetworking`.**
+- The signing key (`Push.key`) is made once. With a new one every device would have to turn it on again.
+- Off until somebody presses, device by device: a phone and a Mac on one desk both speak.
+- iOS has no buttons on a page's notifications, so no Complete and no Snooze.
+
+`scripts/push-test.sh` plays Apple and opens what it is sent. What iOS shows, only a
+phone does.
 
 `scripts/mcp-test.sh` is the protocol's own clients, a real browser and HTTPS;
 `scripts/public-test.py` is everybody who should not get in.

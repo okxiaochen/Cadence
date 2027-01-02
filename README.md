@@ -30,6 +30,7 @@ There is no assistant inside, and no account to make. Cadence is free and open s
 - **A timer and a weekly review.** See where the time went, and decide about what slipped.
 - **In the menu bar.** Today, a project or a tag, one click away.
 - **On your iPad and phone.** They open the same Cadence in a browser, without a password.
+  With a server they get [notifications](docs/server.md#notifications) too.
 - **Yours.** Tasks are in a file on your Mac. A server is a choice, and it is your own.
 
 <picture>

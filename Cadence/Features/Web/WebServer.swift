@@ -486,6 +486,9 @@ final class WebServer {
             if request.method == "POST", request.path == "/api/handoff" {
                 return json("{\"code\":\"\(sharing.handoff(for: known) ?? "")\"}")
             }
+            if request.path == "/api/push" || request.path == "/api/push/off", let push = sharing.push {
+                return answer(request, about: push, from: known, json: { json($0, status: $1) })
+            }
             if request.path == "/api/devices" || request.path.hasPrefix("/api/devices/"), let listing = sharing.listing(for: known) {
                 func answer(_ value: some Encodable) {
                     send("200 OK", "application/json", (try? JSONEncoder().encode(value)) ?? Data("{}".utf8))
@@ -564,6 +567,10 @@ final class WebServer {
             }
             SharedCalendar.shared.take(events, from: device.id)
             json("{\"ok\":true}")
+
+        // Asked by every page, and there are none to be had here.
+        case ("GET", "/api/push"):
+            json("{}")
 
         case ("GET", "/api/state"):
             json(bridge.stateJSON)
@@ -774,6 +781,35 @@ final class WebServer {
             return false
         }
         return true
+    }
+
+    /// Whether the device that is asking gets notifications.
+    private func answer(
+        _ request: Request, about push: PushAccess, from device: WebSharing.Device, json: (String, String) -> Void
+    ) {
+        do {
+            switch (request.method, request.path) {
+            case ("GET", "/api/push"):
+                json(String(decoding: try JSONEncoder().encode(push.status(for: device)), as: UTF8.self), "200 OK")
+            case ("POST", "/api/push"):
+                let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:]
+                guard try push.subscribe(
+                    device, endpoint: body["endpoint"] as? String ?? "",
+                    key: body["key"] as? String ?? "", secret: body["secret"] as? String ?? ""
+                ) else {
+                    return json(WebReply.make(error: "Cadence does not know how to reach this browser."), "400 Bad Request")
+                }
+                if body["hello"] as? Bool == true { _ = push.greet(device) }
+                json("{\"ok\":true}", "200 OK")
+            case ("POST", "/api/push/off"):
+                push.unsubscribe(device.id)
+                json("{\"ok\":true}", "200 OK")
+            default:
+                json(WebReply.make(error: "Not found."), "404 Not Found")
+            }
+        } catch {
+            json(WebReply.make(error: "Cadence could not do that."), "500 Internal Server Error")
+        }
     }
 
     /// Keeps a caller until there is something to say, or 25 seconds.

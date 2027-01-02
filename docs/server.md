@@ -21,6 +21,7 @@ to be encrypted by something: HTTPS on Fly, SSH to your own machine, or a VPN.
 - [Anywhere Docker runs](#anywhere-docker-runs)
 - [Letting devices in](#letting-devices-in)
 - [Letting an AI in](#letting-an-ai-in)
+- [Notifications](#notifications)
 - [Backups](#backups)
 
 ## On Fly
@@ -129,6 +130,22 @@ request. What it reads is sent to whoever makes it.
 A server that was not given an address (`cadence serve` without `--address`) has
 no `/mcp`. An agent on the same machine should use `cadence` itself, and an app
 there that only speaks MCP can start `cadence mcp`.
+
+## Notifications
+
+A server on the internet can tell a phone what the Mac would: five minutes before
+anything with a time, and again when it starts. Something with only a date has no
+moment to be told at, and is not mentioned.
+
+On an iPhone or iPad (iOS 16.4 or later), add Cadence to the Home Screen and open it
+from there; iOS lets a page send notifications no other way. Then turn on
+**Notifications** at the bottom of the sidebar. One arrives straight away, so that you
+can see it works. Pressing one opens the task. Other browsers can have them too,
+without the Home Screen.
+
+Each device has its own switch. With them on for a phone and on the Mac, both will
+speak up. They go by way of whoever makes the browser (Apple, for an iPhone), sealed
+so that only the device can read them. Removing the device stops them.
 
 ## A widget on an iPhone or iPad
 

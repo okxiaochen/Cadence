@@ -114,13 +114,15 @@ final class WebSharing {
     /// `https://…`, for a server on the internet. See `WebServer.Reach`.
     @ObservationIgnored private let address: String?
     /// Something worth a line in a server's log.
-    @ObservationIgnored var note: (String) -> Void = { _ in } { didSet { agents?.note = note; widgets?.note = note } }
+    @ObservationIgnored var note: (String) -> Void = { _ in } { didSet { agents?.note = note; widgets?.note = note; push?.note = note } }
     /// The AIs, where they can come in at all: on a server the internet can
     /// find. They call from somebody else's machines, and are sent to and fro
     /// between addresses, so it needs one, and HTTPS.
     @ObservationIgnored let agents: AgentAccess?
     /// The widgets, on the same terms: a phone is not always at home.
     @ObservationIgnored let widgets: WidgetAccess?
+    /// Notifications, on the same terms: a browser only takes them over HTTPS.
+    @ObservationIgnored let push: PushAccess?
 
     /// The page as a server offers it. Nobody is let in for being on the same
     /// machine: on a Mac that is the person at the keyboard, and on a shared
@@ -138,6 +140,7 @@ final class WebSharing {
         self.address = address
         agents = address.map { AgentAccess(ledger: ledger, address: $0) }
         widgets = address.map { _ in WidgetAccess(ledger: ledger, database: model.database) }
+        push = address.map { _ in PushAccess(ledger: ledger, database: model.database) }
         access = .network
         SharedCalendar.shared.open(besideDatabaseAt: ledger.file)
         reload()
@@ -158,6 +161,7 @@ final class WebSharing {
         ledger = nil
         agents = nil
         widgets = nil
+        push = nil
         listensBeyondLoopback = true
         address = nil
         self.model = model

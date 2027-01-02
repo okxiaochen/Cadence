@@ -28,7 +28,7 @@ FROM scratch AS files
 COPY --from=build /out /cadence
 
 FROM debian:bookworm-slim AS server
-RUN apt-get -qq update && apt-get -qq install -y libsqlite3-0 libstdc++6 tzdata ca-certificates >/dev/null \
+RUN apt-get -qq update && apt-get -qq install -y libsqlite3-0 libstdc++6 tzdata ca-certificates curl >/dev/null \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out /opt/cadence
 RUN ln -s /opt/cadence/cadence /usr/local/bin/cadence && useradd --uid 1000 --home-dir /data cadence \

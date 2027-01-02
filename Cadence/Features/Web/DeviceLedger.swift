@@ -49,6 +49,24 @@ struct DeviceLedger {
         var lastSeen: Date
     }
 
+    /// Where a device has said it takes notifications. See `PushAccess`.
+    struct Subscription: Codable, Equatable {
+        var device: String
+        var endpoint: String
+        /// What to seal them with, as its browser wrote it.
+        var key: String
+        var secret: String
+        var added: Date
+    }
+
+    struct Push: Codable, Equatable {
+        /// What the server signs with. Theirs are given out to this one.
+        var key: String
+        var subscriptions: [Subscription] = []
+        /// What has been sent lately, so that starting again does not repeat it.
+        var said: [String] = []
+    }
+
     struct Token: Codable, Equatable {
         var hash: String
         var expires: Date?
@@ -86,6 +104,8 @@ struct DeviceLedger {
         var agents: [Agent]?
         /// Optional for the same reason.
         var widgets: [Widget]?
+        /// And for the same reason again.
+        var push: Push?
     }
 
     let file: URL

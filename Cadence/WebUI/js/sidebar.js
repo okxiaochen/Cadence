@@ -107,6 +107,7 @@
         + `<span class="glyph">${C.icon('more', 13)}</span><span class="name">${folded} unused</span></div>` : '')
       + adding('tag', 'New Tag')
       + `</div>`
+      + C.renderNotifications()
       + `</nav>`
       + `<div class="sb-resize" data-resize="sidebar"></div>`
       + `</aside>`;

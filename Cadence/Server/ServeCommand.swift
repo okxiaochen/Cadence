@@ -94,6 +94,7 @@ enum ServeCommand {
         say("Time zone: \(TimeZone.current.identifier). Tasks: \(database.path)")
         if sharing.devices.isEmpty { say("No devices yet. Add one with `cadence device add`.") }
 
+        sharing.push?.start()
         backUpDaily(database)
 
         // Not `dispatchMain()`, which gives the main thread away: GRDB and
