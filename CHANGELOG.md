@@ -13,6 +13,8 @@ it is empty, and turns it into the version's section on the way out.
 
 ## Unreleased
 
+## 0.25.0 — 2027-01-01
+
 - **Go to any month.** Press the calendar's title and pick from the months of a
   year, or from the days if you are looking at a day or a week. There is also
   **Go to Date…** in the Calendar menu (⌥⌘T) and in ⌘K, where a day can be typed.
